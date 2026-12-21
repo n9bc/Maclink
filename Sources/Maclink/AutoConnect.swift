@@ -18,15 +18,37 @@ struct AutoConnectSettings: Codable, Equatable {
     }
 
     /// Najbliższy termin po `date`, wyrównany do wielokrotności odstępu od północy.
+    /// Terminy to wskazania zegara (czas lokalny `calendar`), a nie sekundy od północy,
+    /// więc w dniu zmiany czasu (doba ma 23 lub 25 h) nie przesuwają się o godzinę.
     /// Odstęp, który nie dzieli doby (np. 7 h), zaczyna się od nowa o północy.
+    /// Termin z godziny pominiętej wiosną wypada zaraz po przeskoku (02:00 i 02:30 → 03:00),
+    /// a terminy z godziny powtórzonej jesienią – tylko raz, przy jej pierwszym wystąpieniu.
     static func nextFire(after date: Date, intervalMinutes: Int, calendar: Calendar = .current) -> Date {
-        let interval = TimeInterval(max(1, intervalMinutes) * 60)
+        let interval = max(1, intervalMinutes)
+        let minutesPerDay = 24 * 60
         let midnight = calendar.startOfDay(for: date)
-        let elapsed = date.timeIntervalSince(midnight)
-        let slots = (elapsed / interval).rounded(.down) + 1
-        let candidate = midnight.addingTimeInterval(slots * interval)
-        let nextMidnight = calendar.date(byAdding: .day, value: 1, to: midnight) ?? candidate
-        return min(candidate, nextMidnight)
+        // Początek następnej doby; `startOfDay` na wypadek stref, w których zegar przeskakuje o północy.
+        let dayAfter = calendar.date(byAdding: .day, value: 1, to: midnight)
+        guard let nextMidnight = dayAfter.map({ calendar.startOfDay(for: $0) }), nextMidnight > date else {
+            // Awaryjnie, gdyby kalendarz nie wyznaczył następnej doby: po prostu za odstęp.
+            return date.addingTimeInterval(TimeInterval(min(interval, minutesPerDay) * 60))
+        }
+        let now = calendar.dateComponents([.hour, .minute], from: date)
+        // Pierwszy termin (minuta doby) później niż obecne wskazanie zegara.
+        var slot = ((now.hour ?? 0) * 60 + (now.minute ?? 0)) / interval * interval + interval
+        // Termin składany z godziny i minuty, nie przez dodawanie minut do północy: Foundation
+        // dodaje je jako upływ czasu, co w dniu zmiany czasu przesuwa termin o godzinę.
+        // Pomijamy termin, który nie wypadł po `date` (w powtórzonej godzinie jej pierwsze
+        // wystąpienie już minęło) albo wypadł za końcem doby. Najwyżej 1440 obrotów pętli.
+        while slot < minutesPerDay {
+            if let fire = calendar.date(bySettingHour: slot / 60, minute: slot % 60, second: 0, of: midnight,
+                                        matchingPolicy: .nextTime, repeatedTimePolicy: .first, direction: .forward),
+               fire > date, fire <= nextMidnight {
+                return fire
+            }
+            slot += interval
+        }
+        return nextMidnight
     }
 }
 
