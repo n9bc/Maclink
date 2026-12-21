@@ -188,3 +188,72 @@ enum RecordStore {
         try? data.write(to: url(name), options: .atomic)
     }
 }
+
+/// Zapis w tle, najwyżej raz na `delay` sekund. Pierwsza niezapisana zmiana planuje zapis,
+/// a kolejne zmiany go nie odsuwają (ciągły strumień zmian nie wstrzyma zapisu w nieskończoność).
+/// Stan do zapisu jest pobierany na głównym aktorze dopiero w chwili zapisu, a kodowanie i zapis
+/// na dysk idą na kolejce szeregowej, więc starszy stan nigdy nie nadpisze nowszego.
+@MainActor
+final class ThrottledSaver<Value: Sendable> {
+    private let delay: TimeInterval
+    private let queue: DispatchQueue
+    private let snapshot: @MainActor () -> Value?
+    private let write: @Sendable (Value) -> Void
+    /// Zaplanowany zapis (nil – nic nie czeka).
+    private var scheduled: Task<Void, Never>?
+    /// Są zmiany, których stanu jeszcze nie przekazano do zapisu.
+    private var dirty = false
+
+    /// - Parameters:
+    ///   - delay: najkrótszy odstęp między zapisami, w sekundach.
+    ///   - queue: kolejka szeregowa, na której wykonuje się `write`.
+    ///   - snapshot: bieżący stan do zapisu; nil – nie ma czego zapisać.
+    ///   - write: kodowanie i zapis na dysk; poza `flush()` zawsze poza głównym wątkiem.
+    init(delay: TimeInterval, queue: DispatchQueue,
+         snapshot: @escaping @MainActor () -> Value?,
+         write: @escaping @Sendable (Value) -> Void) {
+        self.delay = delay
+        self.queue = queue
+        self.snapshot = snapshot
+        self.write = write
+    }
+
+    /// Zgłasza zmianę: zapis odbędzie się po `delay` od pierwszej niezapisanej zmiany.
+    func schedule() {
+        dirty = true
+        guard scheduled == nil else { return }
+        let nanoseconds = UInt64(max(delay, 0) * 1_000_000_000)
+        scheduled = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: nanoseconds)
+            guard !Task.isCancelled, let self else { return }
+            self.scheduled = nil
+            self.saveInBackground()
+        }
+    }
+
+    /// Zapisuje od razu, na wątku wywołującym (np. przy zamykaniu aplikacji): odwołuje
+    /// zaplanowany zapis, zapisuje bieżący stan, jeśli zmienił się od ostatniego zapisu,
+    /// i czeka, aż skończy się zapis będący jeszcze w toku na kolejce.
+    func flush() {
+        scheduled?.cancel()
+        scheduled = nil
+        let value = takeSnapshot()
+        let write = self.write
+        queue.sync {
+            if let value { write(value) }
+        }
+    }
+
+    private func saveInBackground() {
+        guard let value = takeSnapshot() else { return }
+        let write = self.write
+        queue.async { write(value) }
+    }
+
+    /// Stan do zapisu, o ile coś się zmieniło od poprzedniego zapisu.
+    private func takeSnapshot() -> Value? {
+        guard dirty else { return nil }
+        dirty = false
+        return snapshot()
+    }
+}

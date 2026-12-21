@@ -120,6 +120,13 @@ final class AppModel: ObservableObject {
     var chatTask: Task<Void, Never>?
     var chatHost: VaraHostClient?
     var chatReceive = ChatReceiveBuffer()
+    /// Zapis historii czatu w tle, najwyżej raz na 1,5 s; `shutdown()` zapisuje resztę od razu.
+    lazy var chatSaver = ThrottledSaver<[ChatLine]>(
+        delay: 1.5,
+        queue: DispatchQueue(label: "maclink.chat.history", qos: .utility),
+        snapshot: { [weak self] in self?.chatLines },
+        write: { lines in RecordStore.save(lines, to: "chat-history.json") }
+    )
     /// Rodzaj połączeń z listą bramek: Winlink (CMS) albo radio-only (Hybrid). Zapamiętywany.
     @Published var networkMode: ConnectMode = ConnectMode(rawValue: UserDefaults.standard.string(forKey: "Maclink.networkMode") ?? "") ?? .winlink {
         didSet { UserDefaults.standard.set(networkMode.rawValue, forKey: "Maclink.networkMode") }

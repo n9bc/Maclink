@@ -58,7 +58,12 @@ struct FMChannelSetup: Codable, Equatable {
             commands.append("U TONE 0")
         }
         if toneHz > 0, toneSquelch {
-            commands.append("c \(tenths)")
+            // Ton blokady szumów (TSQL) ustawia długie polecenie Hamlib `\set_ctcss_sql`, w tych
+            // samych dziesiątych częściach herca co `C`: nie ma ono jednoliterowego skrótu.
+            // Małe `c` tylko odczytuje ton (get_ctcss_tone): rigctld odpowiada samą wartością,
+            // bez RPRT, a dopisaną liczbę bierze za kolejne polecenia (np. `1` to dump_caps),
+            // co rozjeżdża odpowiedzi na następne polecenia.
+            commands.append("\\set_ctcss_sql \(tenths)")
             commands.append("U TSQL 1")
         } else {
             commands.append("U TSQL 0")

@@ -1,5 +1,23 @@
 # Changelog / Historia zmian
 
+## Unreleased
+
+- **FM tone squelch (TSQL) is set again.** For a channel with a CTCSS tone and
+  TSQL, Maclink sent `c <tone>`, which in Hamlib only *reads* the tone (and
+  rigctld took the number as further commands). It now sends
+  `\set_ctcss_sql <tone>` before `U TSQL 1`. / Ton blokady szumów (TSQL)
+  ustawiany poleceniem `\set_ctcss_sql`, a nie odczytem `c`.
+- **Scheduled connections keep the wall clock on daylight-saving days.** Slots
+  were counted in seconds from midnight, so on the 23 h and 25 h days every slot
+  after the change was an hour off (e.g. 05:00 instead of 04:00 with a 4 h
+  interval). A slot in the skipped hour fires right after the jump; a slot in
+  the repeated hour fires once. / Połączenia cykliczne w dniu zmiany czasu
+  trzymają się wskazań zegara.
+- **Chat no longer freezes the window while saving history.** The whole history
+  (up to 5,000 lines) was encoded and written on the main thread after every
+  line. It is now saved in the background, at most every 1.5 s, and on quit. /
+  Historia czatu zapisywana w tle, najwyżej co 1,5 s, i przy wyjściu.
+
 ## 1.11.1 — 2026-12-20
 
 - Update checks use the repository `SP5XTF/Maclink` by default (also for local

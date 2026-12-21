@@ -317,10 +317,12 @@ extension AppModel {
         appendChat(ChatLine(date: Date(), peer: peer, kind: .system, text: text))
     }
 
+    /// Dopisuje wiersz do historii. Plik zapisuje się w tle, najwyżej raz na chwilę (`chatSaver`),
+    /// bo kodowanie do 5000 wierszy przy każdym wierszu zatrzymywało interfejs.
     func appendChat(_ line: ChatLine) {
         chatLines.append(line)
         if chatLines.count > 5000 { chatLines.removeFirst(chatLines.count - 5000) }
-        RecordStore.save(chatLines, to: "chat-history.json")
+        chatSaver.schedule()
     }
 
     func clearChat(peer: String?) {
@@ -329,7 +331,7 @@ extension AppModel {
         } else {
             chatLines.removeAll()
         }
-        RecordStore.save(chatLines, to: "chat-history.json")
+        chatSaver.schedule()
     }
 
     /// Stacje, z którymi była rozmowa, od ostatniej.
