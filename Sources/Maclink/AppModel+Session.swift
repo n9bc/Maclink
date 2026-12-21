@@ -291,6 +291,9 @@ extension AppModel {
         pat?.forceKill()
         xara?.forceKill()
         hamlib?.forceKill()
+        // Historia czatu przed wyjściem także wtedy, gdy okno jest już zamknięte (wtedy
+        // `shutdown()` z powiadomienia willTerminate w ContentView może się nie wykonać).
+        chatSaver.flush()
     }
 
     func shutdown() {
@@ -298,5 +301,7 @@ extension AppModel {
         xara?.interrupt()
         stopCATServer()
         stopRelays()
+        // Historia czatu: odłożony zapis od razu, a zapis w toku musi się skończyć przed wyjściem.
+        chatSaver.flush()
     }
 }
