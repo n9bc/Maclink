@@ -125,7 +125,8 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         CATSettings()
                             // Zmiana sterowania CAT w trakcie sesji odcięłaby modemowi PTT.
-                            .disabled(model.sessionActive || model.listening)
+                            .disabled(model.radioInUse)
+                            .help(model.radioInUse ? L("Niedostępne, gdy radio jest zajęte (sesja, podgląd pasma, nasłuch P2P albo czat).") : "")
                         FieldRow(L("Stan radia")) {
                             Text(model.rigText)
                                 .font(.system(.body, design: .monospaced))
@@ -135,7 +136,8 @@ struct SettingsView: View {
                                     model.releaseCATIfIdle()
                                 }
                             }
-                            .disabled(model.sessionActive)
+                            .disabled(model.radioInUse)
+                            .help(model.radioInUse ? L("Niedostępne, gdy radio jest zajęte (sesja, podgląd pasma, nasłuch P2P albo czat).") : "")
                         }
                         if let warning = model.rigWarning {
                             Text(warning)
@@ -346,7 +348,8 @@ struct ProfileSettings: View {
                 Button(L("Usuń")) { model.deleteActiveProfile() }
                     .disabled(model.settings.profiles.count < 2)
             }
-            .disabled(model.sessionActive)
+            .disabled(model.radioInUse)
+            .help(model.radioInUse ? L("Niedostępne, gdy radio jest zajęte (sesja, podgląd pasma, nasłuch P2P albo czat).") : "")
             FieldRow(L("Nazwa")) {
                 TextField("", text: $model.settings.profile.name)
                     .textFieldStyle(.roundedBorder)
@@ -491,7 +494,8 @@ struct ProfilePicker: View {
         }
         .labelsHidden()
         .pickerStyle(.menu)
-        .disabled(model.sessionActive)
+        .disabled(model.radioInUse)
+        .help(model.radioInUse ? L("Niedostępne, gdy radio jest zajęte (sesja, podgląd pasma, nasłuch P2P albo czat).") : "")
     }
 }
 
@@ -768,7 +772,7 @@ struct ToolbarProfileMenu: View {
                 .labelStyle(.titleAndIcon)
         }
         .fixedSize()
-        .disabled(model.sessionActive)
-        .help(L("Profil radia"))
+        .disabled(model.radioInUse)
+        .help(model.radioInUse ? L("Niedostępne, gdy radio jest zajęte (sesja, podgląd pasma, nasłuch P2P albo czat).") : L("Profil radia"))
     }
 }

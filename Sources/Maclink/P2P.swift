@@ -161,7 +161,11 @@ extension AppModel {
             let where_ = dialHz.map { Station.formatKHz($0) + " kHz" } ?? L("bieżącej częstotliwości radia")
             p2pStatus = L("Nasłuch P2P na %@ (%@) – czekam na połączenie", where_, profile.modemDescription)
             addLog("P2P", p2pStatus)
-            _ = await waitUntil(timeout: 7 * 24 * 3600, { !self.patRunning || Task.isCancelled })
+            // Martwy modem też kończy nasłuch: Pat bez modemu nie odbierze żadnego połączenia.
+            _ = await waitUntil(timeout: 7 * 24 * 3600, { !self.patRunning || Task.isCancelled || !self.xaraRunning })
+            if !xaraRunning, !Task.isCancelled {
+                addLog("P2P", L("modem zakończył pracę – wyłączam nasłuch P2P"))
+            }
             await shutDownPat()
         }
         stopRelays()
@@ -193,6 +197,7 @@ extension AppModel {
             )
             pat = process
             patRunning = true
+            patOverRadio = true
             Task { [weak self] in
                 for await event in process.events {
                     guard let self else { return }
@@ -222,9 +227,13 @@ extension AppModel {
                             Task { await self.reloadMailbox() }
                         }
                     case .exit(let status):
-                        self.patRunning = false
-                        self.pat = nil
+                        if self.pat === process {
+                            self.patRunning = false
+                            self.pat = nil
+                            self.patOverRadio = false
+                        }
                         self.addLog("PAT", L("pat zakończył pracę (kod %d)", status))
+                        Task { await self.unkeyRadio(reason: L("Pat zakończył pracę")) }
                     }
                 }
             }

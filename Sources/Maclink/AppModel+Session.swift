@@ -40,6 +40,7 @@ extension AppModel {
         if await waitUntil(timeout: 3, { !self.patRunning }) { return }
         pat = nil
         patRunning = false
+        patOverRadio = false
     }
 
     func shutDownXara() async {
@@ -90,8 +91,19 @@ extension AppModel {
         }
     }
 
+    /// Połączenie telnet zamyka bieżący Pat (shutDownPat), więc nie wolno go zacząć, gdy Pat
+    /// albo modem pracują przez radio: nasłuch P2P, czat albo inny Pat radiowy.
+    var telnetBlocked: Bool {
+        p2pListening || chatActive || (patRunning && patOverRadio)
+    }
+
     func connectTelnet() {
         guard !sessionActive else { return }
+        if telnetBlocked {
+            sessionStatus = L("Najpierw wyłącz nasłuch P2P albo czat – połączenie przez internet zamknęłoby ich Pat.")
+            addLog("APP", sessionStatus)
+            return
+        }
         sessionActive = true
         sessionTask = Task { [weak self] in
             await self?.runTelnetSession()
@@ -221,10 +233,12 @@ extension AppModel {
                         try? await ensurePatConfig()
                         if startPat(target: P2P.connectURL(profile.connectURL(to: station), mode: mode), logPath: base.map { $0 + "-pat.log" }) {
                             _ = await waitUntil(timeout: 1800, {
-                                !self.patRunning || Task.isCancelled || self.patStuckAfterDisconnect
+                                !self.patRunning || Task.isCancelled || self.patStuckAfterDisconnect || !self.xaraRunning
                             })
                             if patRunning, patStuckAfterDisconnect {
                                 addLog("APP", L("Modem zgłosił koniec połączenia, a Pat nie zakończył pracy – kończę sesję"))
+                            } else if patRunning, !xaraRunning {
+                                addLog("APP", L("PRZERWANO: modem zakończył pracę w trakcie sesji"))
                             }
                             await shutDownPat()
                         }
@@ -279,24 +293,53 @@ extension AppModel {
     }
 
     /// Wywoływane przy zamykaniu aplikacji: zwalnia PTT i zamyka pliki.
-    /// Przed wyjściem z aplikacji: przerywa Pat, modem i rigctld (PTT zostaje zwolnione),
-    /// czeka na nie najwyżej 2 s, a te, które nie zdążyły, zamyka siłowo.
+    ///
+    /// Gdy pracuje modem albo Pat przez radio, kolejność jest ważna dla nadajnika:
+    /// T 0 → przerwanie Pat i modemu → najwyżej 3 s czekania → SIGKILL dla opornych →
+    /// drugie T 0 (rigctld wciąż działa) → dopiero potem rigctld i przekaźniki.
+    /// Bez pracy radiowej zostaje szybka ścieżka bez polecenia T 0: na zewnętrzny serwer
+    /// CAT, którego Maclink nie używał, nic nie wysyłamy.
     func prepareForQuit() async {
+        quitting = true
+        sessionTask?.cancel()
+        p2pTask?.cancel()
+        chatTask?.cancel()
+        let radioActive = xaraRunning || (patRunning && patOverRadio)
+        if radioActive {
+            addLog("APP", L("zamykanie: zwalniam PTT i zatrzymuję modem"))
+            await unkeyRadio(reason: L("zamykanie aplikacji"))
+            pat?.send("a\n")
+            pat?.interrupt()
+            xara?.interrupt()
+            _ = await waitUntil(timeout: 3) { !self.patRunning && !self.xaraRunning }
+            pat?.forceKill()
+            xara?.forceKill()
+            await unkeyRadio(reason: L("zamykanie aplikacji"))
+        } else {
+            pat?.interrupt()
+            xara?.interrupt()
+        }
         let hamlib = hamlibProcess
-        pat?.interrupt()
-        xara?.interrupt()
         stopCATServer()
         stopRelays()
-        _ = await waitUntil(timeout: 2) { !self.patRunning && !self.xaraRunning }
+        if radioActive {
+            _ = await waitUntil(timeout: 1) { !(hamlib?.isRunning ?? false) }
+        } else {
+            _ = await waitUntil(timeout: 2) { !self.patRunning && !self.xaraRunning }
+        }
         pat?.forceKill()
         xara?.forceKill()
         hamlib?.forceKill()
         // Historia czatu przed wyjściem także wtedy, gdy okno jest już zamknięte (wtedy
         // `shutdown()` z powiadomienia willTerminate w ContentView może się nie wykonać).
         chatSaver.flush()
+        quitPrepared = true
     }
 
+    /// Zapas na wypadek wyjścia bez prepareForQuit. Po prepareForQuit nic nie robi:
+    /// nie wolno zatrzymać rigctld przed modemem.
     func shutdown() {
+        guard !quitPrepared else { return }
         pat?.interrupt()
         xara?.interrupt()
         stopCATServer()

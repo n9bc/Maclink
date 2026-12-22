@@ -181,12 +181,15 @@ extension AppModel {
                             self.sessionStatus = L("Połączono – trwa wymiana poczty")
                         }
                     case .exit(let status):
-                        self.xaraRunning = false
-                        self.xara = nil
-                        self.monitor.disconnect()
-                        self.listening = false
-                        self.modem.ptt = false
+                        if self.xara === process {
+                            self.xaraRunning = false
+                            self.xara = nil
+                            self.monitor.disconnect()
+                            self.listening = false
+                            self.modem.ptt = false
+                        }
                         self.addLog("APP", L("modem zakończył pracę (kod %d)", status))
+                        Task { await self.unkeyRadio(reason: L("modem zakończył pracę")) }
                     }
                 }
             }
@@ -210,6 +213,14 @@ extension AppModel {
             if self.xaraRunning, self.xara === process {
                 self.addLog("APP", L("modem nie zareagował, wymuszam zakończenie"))
                 process.terminate()
+            } else {
+                return
+            }
+            // Zawieszony modem potrafi ignorować także SIGTERM: po 3 s SIGKILL.
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            if process.isRunning {
+                self.addLog("APP", L("modem nie zakończył pracy po SIGTERM – zamykam go siłowo (SIGKILL)"))
+                process.forceKill()
             }
         }
     }
@@ -266,7 +277,8 @@ extension AppModel {
     // MARK: - Profile radiowe
 
     func selectProfile(_ id: UUID) {
-        guard !sessionActive, settings.profiles.contains(where: { $0.id == id }) else { return }
+        // Zmiana profilu zatrzymuje rigctld: nie w trakcie sesji, nasłuchu, czatu ani podglądu pasma.
+        guard !radioInUse, settings.profiles.contains(where: { $0.id == id }) else { return }
         stopCATServer()
         settings.activeProfileID = id
         stations = []
@@ -276,6 +288,7 @@ extension AppModel {
     }
 
     func addProfile(kind: RadioKind) {
+        guard !radioInUse else { return }
         var profile = kind == .hf ? RadioProfile.ft710 : RadioProfile.ic706
         profile.hamlib = HamlibConfig()
         profile.name = kind == .hf ? L("Nowe radio HF") : L("Nowe radio FM")
@@ -284,6 +297,7 @@ extension AppModel {
     }
 
     func duplicateProfile() {
+        guard !radioInUse else { return }
         var copy = settings.profile
         copy.id = UUID()
         copy.name = L("%@ (kopia)", copy.name)
@@ -292,7 +306,7 @@ extension AppModel {
     }
 
     func deleteActiveProfile() {
-        guard settings.profiles.count > 1, !sessionActive else { return }
+        guard settings.profiles.count > 1, !radioInUse else { return }
         settings.profiles.remove(at: settings.activeIndex)
         if let first = settings.profiles.first {
             selectProfile(first.id)
@@ -328,8 +342,10 @@ extension AppModel {
                 environment: PatConfig.environment(password: password),
                 keepStdinOpen: true
             )
+            let overRadio = target != "telnet"
             pat = process
             patRunning = true
+            patOverRadio = overRadio
             Task { [weak self] in
                 for await event in process.events {
                     guard let self else { return }
@@ -350,9 +366,15 @@ extension AppModel {
                             self.sessionStatus = L("Połączono – trwa wymiana poczty")
                         }
                     case .exit(let status):
-                        self.patRunning = false
-                        self.pat = nil
+                        if self.pat === process {
+                            self.patRunning = false
+                            self.pat = nil
+                            self.patOverRadio = false
+                        }
                         self.addLog("PAT", L("pat zakończył pracę (kod %d)", status))
+                        if overRadio {
+                            Task { await self.unkeyRadio(reason: L("Pat zakończył pracę")) }
+                        }
                     }
                 }
             }
@@ -583,10 +605,14 @@ extension AppModel {
                     case .line(let line):
                         self.addLog("MERCURY", line)
                     case .exit(let status):
-                        self.xaraRunning = false
-                        self.xara = nil
-                        self.listening = false
+                        if self.xara === process {
+                            self.xaraRunning = false
+                            self.xara = nil
+                            self.listening = false
+                            self.modem.ptt = false
+                        }
                         self.addLog("APP", L("modem zakończył pracę (kod %d)", status))
+                        Task { await self.unkeyRadio(reason: L("modem zakończył pracę")) }
                     }
                 }
             }
@@ -658,10 +684,14 @@ extension AppModel {
                     case .line(let line):
                         self.addLog("ION", line)
                     case .exit(let status):
-                        self.xaraRunning = false
-                        self.xara = nil
-                        self.listening = false
+                        if self.xara === process {
+                            self.xaraRunning = false
+                            self.xara = nil
+                            self.listening = false
+                            self.modem.ptt = false
+                        }
                         self.addLog("APP", L("modem zakończył pracę (kod %d)", status))
+                        Task { await self.unkeyRadio(reason: L("modem zakończył pracę")) }
                     }
                 }
             }
@@ -717,10 +747,14 @@ extension AppModel {
                     case .line(let line):
                         self.addLog("DATA2G", line)
                     case .exit(let status):
-                        self.xaraRunning = false
-                        self.xara = nil
-                        self.listening = false
+                        if self.xara === process {
+                            self.xaraRunning = false
+                            self.xara = nil
+                            self.listening = false
+                            self.modem.ptt = false
+                        }
                         self.addLog("APP", L("modem zakończył pracę (kod %d)", status))
+                        Task { await self.unkeyRadio(reason: L("modem zakończył pracę")) }
                     }
                 }
             }
@@ -761,16 +795,30 @@ extension AppModel {
                     guard let self else { return }
                     switch event {
                     case .line(let line):
+                        // Zmiany PTT wypisywane przez ardopcf (łatka Maclink w MacSound.c).
+                        let trimmed = line.trimmingCharacters(in: .whitespaces)
+                        if trimmed == "PTT ON" {
+                            self.modem.ptt = true
+                            break
+                        }
+                        if trimmed == "PTT OFF" {
+                            self.modem.ptt = false
+                            break
+                        }
                         self.addLog("ARDOP", line)
                         if line.contains("probably clipping"), !self.audioHintShown {
                             self.audioHintShown = true
                             self.addLog("APP", L("Sygnał z radia jest za głośny (przesterowanie wejścia). Zmniejsz poziom wyjścia audio USB w radiu (w FT-710: menu poziomu wyjścia danych, DATA OUT LEVEL) albo czułość wejścia „USB Audio Device” w programie Audio MIDI Setup."))
                         }
                     case .exit(let status):
-                        self.xaraRunning = false
-                        self.xara = nil
-                        self.listening = false
+                        if self.xara === process {
+                            self.xaraRunning = false
+                            self.xara = nil
+                            self.listening = false
+                            self.modem.ptt = false
+                        }
                         self.addLog("APP", L("modem zakończył pracę (kod %d)", status))
+                        Task { await self.unkeyRadio(reason: L("modem zakończył pracę")) }
                     }
                 }
             }

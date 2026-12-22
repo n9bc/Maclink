@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import CoreServices
 import UserNotifications
 
 /// Zachowanie aplikacji przy zamykaniu: zamknięcie okna kończy program, a przed
@@ -34,11 +35,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let model else { return .terminateNow }
+        // Wyjście wybrane przez użytkownika (⌘Q, menu, zamknięcie ostatniego okna) w trakcie
+        // pracy radia wymaga potwierdzenia. Wylogowanie, restart i wyłączenie systemu nie czekają.
+        if model.radioInUse, !AppDelegate.isSystemQuit() {
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = L("Trwa sesja radiowa albo nasłuch. Rozłączyć i zakończyć?")
+            alert.informativeText = L("Maclink zwolni nadajnik (PTT), zatrzyma modem i dopiero wtedy się zamknie.")
+            alert.addButton(withTitle: L("Zakończ"))
+            alert.addButton(withTitle: L("Anuluj"))
+            if alert.runModal() != .alertFirstButtonReturn {
+                return .terminateCancel
+            }
+        }
         Task { @MainActor in
             await model.prepareForQuit()
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
+    }
+
+    /// Wyjście zlecone przez system (wylogowanie, restart, wyłączenie), a nie przez użytkownika.
+    /// System wysyła wtedy zdarzenie Apple „quit” z powodem w atrybucie kAEQuitReason.
+    static func isSystemQuit() -> Bool {
+        guard let event = NSAppleEventManager.shared().currentAppleEvent,
+              event.eventClass == AEEventClass(kCoreEventClass),
+              event.eventID == AEEventID(kAEQuitApplication),
+              let reason = event.attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason)) else {
+            return false
+        }
+        let systemReasons: [OSType] = [
+            OSType(kAELogOut), OSType(kAEReallyLogOut),
+            OSType(kAEShowRestartDialog), OSType(kAEShowShutdownDialog),
+            OSType(kAERestart), OSType(kAEShutDown),
+        ]
+        return systemReasons.contains(reason.enumCodeValue)
     }
 }
 

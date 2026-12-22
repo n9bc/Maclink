@@ -219,6 +219,31 @@ struct RigctlClient {
         }
     }
 
+    /// Włącza albo wyłącza nadajnik (`T 1` / `T 0`). Serwer potwierdza odpowiedzią RPRT.
+    func setPTT(_ on: Bool) throws {
+        try withConnection { fd in
+            _ = try exchange(fd, on ? "T 1" : "T 0", expectedLines: 1)
+        }
+    }
+
+    /// Odczyt stanu nadajnika (`t`): true, gdy radio nadaje.
+    func readPTT() throws -> Bool {
+        try withConnection { fd -> Bool in
+            let lines = try exchange(fd, "t", expectedLines: 1)
+            guard let first = lines.first else {
+                throw RigError.io(L("nieoczekiwana odpowiedź na %@: %@", "t", "\(lines)"))
+            }
+            switch first {
+            case "0": return false
+            case "1": return true
+            default:
+                // Niektóre serwery zwracają inne niezerowe wartości dla różnych źródeł PTT.
+                if let value = Int(first) { return value != 0 }
+                throw RigError.io(L("nieoczekiwana odpowiedź na %@: %@", "t", "\(lines)"))
+            }
+        }
+    }
+
     private func setMode(_ mode: String, on fd: Int32) throws {
         do {
             _ = try exchange(fd, "M \(mode) 0", expectedLines: 1)

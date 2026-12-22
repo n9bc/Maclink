@@ -16,6 +16,8 @@ extension AppModel {
     func ensureCATServer() async -> Bool {
         let profile = settings.profile
         guard profile.catSource == .hamlib else { return true }
+        // W trakcie zamykania aplikacji kończąca się sesja nie może uruchomić rigctld od nowa.
+        guard !quitting else { return false }
         guard profile.hamlib.isComplete else {
             rigWarning = L("Hamlib: wybierz model radia i port szeregowy w profilu.")
             addLog("CAT", rigWarning ?? "")
@@ -111,8 +113,57 @@ extension AppModel {
 
     /// Po ręcznym odczycie radia (poza sesją) zwalnia port szeregowy.
     func releaseCATIfIdle() {
-        if !sessionActive {
+        if !radioInUse {
             stopCATServer()
+        }
+    }
+
+    /// Radio i modem są zajęte: sesja, podgląd pasma, nasłuch P2P, czat albo działający modem.
+    /// Wtedy nie wolno przełączać profilu ani zatrzymywać rigctld z interfejsu.
+    var radioInUse: Bool {
+        sessionActive || listening || p2pListening || chatActive || xaraRunning
+    }
+
+    /// Zwalnia PTT poleceniem CAT `T 0` i sprawdza odczytem `t`, że radio nie nadaje.
+    /// Tylko dla profili z PTT przez CAT i tylko wtedy, gdy serwer CAT jest dostępny
+    /// (rigctld Maclink działa albo profil wskazuje zewnętrzny serwer). Wywoływane po
+    /// zakończeniu modemu albo Pat używanego przez radio: zawieszony albo zabity modem
+    /// mógł zostawić włączony nadajnik. Błędy trafiają do logu; nic nie blokuje wątku głównego.
+    func unkeyRadio(reason: String) async {
+        let profile = settings.profile
+        guard profile.pttMethod == .cat else { return }
+        let host: String
+        let port: Int
+        if profile.catSource == .hamlib {
+            guard let hamlibPort, hamlibRunning else { return }
+            host = "127.0.0.1"
+            port = hamlibPort
+        } else {
+            guard !profile.rigHost.isEmpty, profile.rigPort > 0 else { return }
+            host = profile.rigHost
+            port = profile.rigPort
+        }
+        let client = RigctlClient(host: host, port: port, attempts: 1)
+        addLog("CAT", L("zwalniam PTT (T 0): %@", reason))
+        let setError: Error? = await Task.detached { () -> Error? in
+            do {
+                try client.setPTT(false)
+                return nil
+            } catch {
+                return error
+            }
+        }.value
+        if let setError {
+            addLog("CAT", L("UWAGA: polecenie T 0 nie powiodło się: %@", setError.localizedDescription))
+        }
+        do {
+            let transmitting = try await Task.detached { try client.readPTT() }.value
+            if transmitting {
+                rigWarning = L("RADIO NADAL NADAJE po poleceniu T 0. Wyłącz nadajnik ręcznie (przycisk PTT/MOX w radiu)!")
+                addLog("CAT", L("BŁĄD: %@", rigWarning ?? ""))
+            }
+        } catch {
+            addLog("CAT", L("nie można odczytać stanu PTT: %@", error.localizedDescription))
         }
     }
 

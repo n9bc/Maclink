@@ -179,6 +179,12 @@ final class AppModel: ObservableObject {
 
     var xara: ManagedProcess?
     var pat: ManagedProcess?
+    /// Bieżący Pat łączy się przez radio (nie telnet): po jego końcu zwalniamy PTT.
+    var patOverRadio = false
+    /// Trwa zamykanie aplikacji: rigctld nie jest już uruchamiany ponownie.
+    var quitting = false
+    /// prepareForQuit zakończone: `shutdown()` z willTerminate nie robi już nic.
+    var quitPrepared = false
     var sessionTask: Task<Void, Never>?
     // Połączenia cykliczne
     @Published var autoConnectNext: Date?
