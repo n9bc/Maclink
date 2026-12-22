@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+- **A failed mail exchange is no longer reported as a successful session.** Pat
+  prints "Connected to …" before logging in, so a rejected password used to end
+  as "Session finished: received 0, sent 0". Maclink now reads Pat's "Exchange
+  failed" line and shows "Connected to X, but the mail exchange failed: …" (with
+  a hint to check the Winlink password when the login was refused), records the
+  attempt as not connected in History, and scheduled connections go on to the
+  next favourite. The status also says how many messages are still in the
+  Outbox. / Nieudana wymiana poczty (np. złe hasło) nie jest już pokazywana jako
+  udana sesja; status podaje też, ile wiadomości czeka w „Do wysłania”.
+- **The real reason a connection failed stays visible.** Busy modem ports, a
+  missing sound card, no microphone permission, the radio rejecting the
+  frequency, SPLIT, a modem that quits at start, a relay or Pat that does not
+  start, or a Pat configuration that cannot be written now end with "Could not
+  connect to X: <reason>" instead of the generic "see the Log". A failed Pat
+  configuration write now aborts the session instead of connecting with stale
+  settings, and a session cut by the 30-minute limit says so. / Status po
+  nieudanym połączeniu podaje konkretny powód; widać też 30-minutowy limit sesji.
+- **Ports and audio devices are checked before the radio is retuned.** A busy
+  modem port or a missing sound card now stops the session before Maclink
+  changes the radio's frequency and mode. The busy-port check also covers the
+  Pat relay ports (8310/8311) and the ARDOP GUI port (8514), and a relay port
+  that cannot be opened is reported at once instead of as a silent Pat timeout.
+  / Porty modemu i urządzenia audio sprawdzane przed przestrojeniem radia;
+  zajęty port przekaźnika zgłaszany od razu.
+
 - **FM tone squelch (TSQL) is set again.** For a channel with a CTCSS tone and
   TSQL, Maclink sent `c <tone>`, which in Hamlib only *reads* the tone (and
   rigctld took the number as further commands). It now sends

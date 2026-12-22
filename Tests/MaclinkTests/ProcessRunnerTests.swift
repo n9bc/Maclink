@@ -60,6 +60,22 @@ final class ProcessRunnerTests: XCTestCase {
         XCTAssertEqual(PatOutput.removingPrompts("Connected to SP5KAB (vara)"), "Connected to SP5KAB (vara)")
     }
 
+    func testExchangeFailureDetection() {
+        // Linia logu Pat (app/connect.go: log.Printf("Exchange failed: %s", err)).
+        let login = "2026/12/22 10:15:02 Exchange failed: *** [1] Secure login failed - account password does not match. - Disconnecting (1.2.3.4)"
+        XCTAssertEqual(PatOutput.exchangeFailure(in: login),
+                       "*** [1] Secure login failed - account password does not match. - Disconnecting (1.2.3.4)")
+        XCTAssertTrue(PatOutput.isLoginFailure(PatOutput.exchangeFailure(in: login) ?? ""))
+
+        let timeout = "2026/12/22 10:15:02 Exchange failed: i/o timeout"
+        XCTAssertEqual(PatOutput.exchangeFailure(in: timeout), "i/o timeout")
+        XCTAssertFalse(PatOutput.isLoginFailure("i/o timeout"))
+
+        XCTAssertEqual(PatOutput.exchangeFailure(in: "Exchange failed"), "Exchange failed")
+        XCTAssertNil(PatOutput.exchangeFailure(in: "2026/12/22 10:15:02 Connected to SP5KAB (vara)"))
+        XCTAssertNil(PatOutput.exchangeFailure(in: "2026/12/22 10:16:40 Disconnected."))
+    }
+
     func testPostedDetection() {
         XCTAssertTrue(PatOutput.posted("Message posted"))
         XCTAssertTrue(PatOutput.posted("WARNING - Message does not validate: x\nMessage posted\n"))

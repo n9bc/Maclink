@@ -365,6 +365,12 @@ extension AppModel {
                             self.sessionConnected = true
                             self.sessionStatus = L("Połączono – trwa wymiana poczty")
                         }
+                        // Pat pisze „Connected to …” przed logowaniem: nieudane logowanie albo
+                        // przerwana wymiana kończą się linią „Exchange failed: …”.
+                        if let reason = PatOutput.exchangeFailure(in: line) {
+                            self.sessionExchangeError = reason
+                            self.sessionStatus = L("Wymiana poczty nie powiodła się: %@", reason)
+                        }
                     case .exit(let status):
                         if self.pat === process {
                             self.patRunning = false

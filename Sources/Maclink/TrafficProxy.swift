@@ -9,6 +9,36 @@ enum ModemPorts {
     static let patCommand: UInt16 = 8310
 }
 
+/// Wynik uruchamiania nasłuchu: pierwszy stan .ready albo .failed.
+private final class ListenerStartup: @unchecked Sendable {
+    private let lock = NSLock()
+    private let semaphore = DispatchSemaphore(value: 0)
+    private var finished = false
+    private var storedError: Error?
+
+    var error: Error? {
+        lock.lock()
+        defer { lock.unlock() }
+        return storedError
+    }
+
+    func finish(_ error: Error?) {
+        lock.lock()
+        let first = !finished
+        if first {
+            finished = true
+            storedError = error
+        }
+        lock.unlock()
+        if first { semaphore.signal() }
+    }
+
+    /// true, gdy stan przyszedł przed upływem czasu.
+    func wait(seconds: Double) -> Bool {
+        semaphore.wait(timeout: .now() + seconds) == .success
+    }
+}
+
 /// Przekaźnik TCP 127.0.0.1:listenPort → 127.0.0.1:targetPort.
 /// `onBytes` dostaje liczbę bajtów: (do modemu, z modemu).
 final class TCPRelay: @unchecked Sendable {
@@ -38,8 +68,29 @@ final class TCPRelay: @unchecked Sendable {
         listener.newConnectionHandler = { [weak self] inbound in
             self?.accept(inbound)
         }
+        // NWListener zgłasza zajęty port dopiero stanem .failed: czekamy chwilę na .ready
+        // albo .failed, żeby błąd wyszedł tutaj, a nie dopiero jako brak połączenia Pat.
+        // Obsługa stanu działa na własnej kolejce przekaźnika (nie na głównej), więc
+        // czekanie w wątku wywołującym niczego nie blokuje.
+        let startup = ListenerStartup()
+        listener.stateUpdateHandler = { state in
+            switch state {
+            case .ready:
+                startup.finish(nil)
+            case .failed(let error):
+                startup.finish(error)
+            default:
+                break
+            }
+        }
         listener.start(queue: queue)
         self.listener = listener
+        // Bez odpowiedzi w ciągu sekundy zakładamy, że nasłuch działa (jak dotąd).
+        if startup.wait(seconds: 1), let error = startup.error {
+            listener.cancel()
+            self.listener = nil
+            throw error
+        }
     }
 
     func stop() {

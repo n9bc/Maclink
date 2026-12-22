@@ -187,6 +187,23 @@ enum PatOutput {
         output.split(whereSeparator: \.isNewline).contains { $0.trimmingCharacters(in: .whitespaces) == "Message posted" }
     }
 
+    /// Powód nieudanej wymiany poczty z linii Pat „… Exchange failed: <powód>”
+    /// (Pat wypisuje ją po „Connected to …”, gdy logowanie albo wymiana się nie udały).
+    static func exchangeFailure(in line: String) -> String? {
+        guard let range = line.range(of: "Exchange failed") else { return nil }
+        let reason = line[range.upperBound...]
+            .drop { $0 == ":" || $0 == " " }
+            .trimmingCharacters(in: .whitespaces)
+        return reason.isEmpty ? "Exchange failed" : reason
+    }
+
+    /// Czy powód nieudanej wymiany wskazuje na hasło (CMS: „*** [1] Secure login failed –
+    /// account password does not match”).
+    static func isLoginFailure(_ reason: String) -> Bool {
+        let lower = reason.lowercased()
+        return lower.contains("password") || lower.contains("login")
+    }
+
     /// Usuwa pytania Pat o zajęty kanał (wypisywane bez końca linii).
     static func removingPrompts(_ line: String) -> String {
         line.replacingOccurrences(of: promptAborted, with: "")

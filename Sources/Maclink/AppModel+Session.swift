@@ -128,7 +128,9 @@ extension AppModel {
         let after = mailCounts()
         let received = max(0, after.inbox - before.inbox)
         let sent = max(0, after.sent - before.sent)
-        if sessionConnected {
+        // Połączenie bez udanej wymiany poczty (np. odrzucone hasło) nie jest udaną sesją.
+        let completed = sessionConnected && sessionExchangeError == nil
+        if completed {
             var summary = L("Sesja z %@ zakończona: odebrano %ld, wysłano %ld", name, received, sent)
             if link.bytesSent + link.bytesReceived > 0 {
                 summary += " · " + link.trafficText
@@ -139,8 +141,23 @@ extension AppModel {
             sessionStatus = summary
         } else if Task.isCancelled {
             sessionStatus = L("Połączenie z %@ przerwane", name)
+        } else if sessionConnected, let reason = sessionExchangeError {
+            var status = L("Połączono z %@, ale wymiana poczty nie powiodła się: %@", name, reason)
+            if PatOutput.isLoginFailure(reason) {
+                status += " " + L("Sprawdź hasło Winlink w Ustawieniach (Konto Winlink).")
+            }
+            sessionStatus = status
+        } else if let reason = sessionFailure {
+            sessionStatus = L("Nie udało się połączyć z %@: %@", name, reason)
         } else {
             sessionStatus = L("Nie udało się połączyć z %@ (szczegóły w logu)", name)
+        }
+        if sessionTimedOut {
+            sessionStatus += " · " + L("Sesję zatrzymano po 30-minutowym limicie czasu")
+        }
+        let waiting = messages(in: .outbox).count
+        if waiting > 0 {
+            sessionStatus += " · " + L("Nadal w „Do wysłania”: %ld", waiting)
         }
         addLog("APP", sessionStatus)
         history.add(HistoryEntry(
@@ -150,7 +167,7 @@ extension AppModel {
             link: profile.map { $0.kind.rawValue } ?? "internet",
             dialHz: station?.dialHz ?? 0,
             mode: (station?.mode ?? "telnet") + (mode == .winlink ? "" : " · " + mode.title),
-            connected: sessionConnected,
+            connected: completed,
             received: received,
             sent: sent,
             bytesSent: link.bytesSent,
@@ -159,8 +176,16 @@ extension AppModel {
         ))
     }
 
+    /// Czyści wynik poprzedniej sesji (powód przerwania, błąd wymiany, limit czasu).
+    func resetSessionOutcome() {
+        sessionFailure = nil
+        sessionExchangeError = nil
+        sessionTimedOut = false
+    }
+
     func runTelnetSession() async {
         sessionConnected = false
+        resetSessionOutcome()
         guard accountReady else {
             sessionStatus = L("Najpierw skonfiguruj konto Winlink")
             showAccountSetup = true
@@ -174,12 +199,15 @@ extension AppModel {
         if startPat(target: "telnet") {
             _ = await waitUntil(timeout: 600, { !self.patRunning || Task.isCancelled })
             await shutDownPat()
+        } else {
+            sessionFailure = L("Pat nie wystartował (szczegóły w logu)")
         }
         await finishSession(name: L("CMS (internet)"), before: before, station: nil, profile: nil)
     }
 
     func runRadioSession(_ station: Station, mode: ConnectMode = .winlink) async {
         sessionConnected = false
+        resetSessionOutcome()
         guard accountReady else {
             sessionStatus = L("Najpierw skonfiguruj konto Winlink")
             showAccountSetup = true
@@ -208,45 +236,78 @@ extension AppModel {
 
         var rigBefore: RigState?
         var rigAfter: RigState?
-        sessionStatus = L("Ustawiam radio: %@ kHz, %@…", station.dialText, profile.rigMode)
-        rigBefore = await setRig(dialHz: station.dialHz, callsign: station.callsign)
+        // Porty modemu i urządzenia audio sprawdzamy przed strojeniem: przy zajętym porcie
+        // albo braku karty dźwiękowej radio zostaje na swojej częstotliwości.
+        sessionStatus = L("Sprawdzam porty modemu i urządzenia audio…")
+        var preflightOK = await prepareModemPorts()
+        if !preflightOK {
+            sessionFailure = sessionStatus
+        } else if !audioDevicesReady() {
+            preflightOK = false
+            sessionFailure = rigWarning ?? sessionStatus
+        } else {
+            sessionStatus = L("Ustawiam radio: %@ kHz, %@…", station.dialText, profile.rigMode)
+            rigBefore = await setRig(dialHz: station.dialHz, callsign: station.callsign)
+        }
 
-        if rigBefore == nil {
+        if !preflightOK {
+            addLog("APP", L("PRZERWANO: %@", sessionStatus))
+        } else if rigBefore == nil {
+            sessionFailure = rigWarning.map { L("radio nie przyjęło ustawień przez CAT") + " – " + $0 }
+                ?? L("radio nie przyjęło ustawień przez CAT")
             addLog("APP", L("PRZERWANO: nie udało się ustawić radia przez CAT Share"))
         } else if rigBefore?.split == true {
+            sessionFailure = L("SPLIT jest włączony – wyłącz go przed połączeniem.")
             addLog("APP", L("PRZERWANO: SPLIT jest włączony"))
         } else {
             sessionStatus = L("Uruchamiam modem…")
-            let portsReady = await prepareModemPorts()
             let recordPath = base.map { $0 + ".flac" }
             let logPath = base.map { $0 + "-modem.log" }
-            if portsReady, startXara(recordPath: recordPath, logPath: logPath) {
+            if startXara(recordPath: recordPath, logPath: logPath) {
                 await pause(3)
                 if !xaraRunning {
+                    sessionFailure = L("modem zakończył pracę zaraz po starcie")
                     addLog("APP", L("PRZERWANO: modem zakończył pracę zaraz po starcie (sprawdź ścieżkę programu, CAT Share i urządzenia audio)"))
                 } else if !Task.isCancelled {
                     sessionStatus = L("Wywołuję %@…", station.callsign)
                     if !startRelays() {
+                        sessionFailure = L("przekaźnik między Pat a modemem nie wystartował")
                         addLog("APP", L("PRZERWANO: przekaźnik między Pat a modemem nie wystartował"))
                     } else {
                         // Pat czyta konfigurację przy starcie, więc zapisujemy ją tuż przed połączeniem.
-                        try? await ensurePatConfig()
-                        if startPat(target: P2P.connectURL(profile.connectURL(to: station), mode: mode), logPath: base.map { $0 + "-pat.log" }) {
-                            _ = await waitUntil(timeout: 1800, {
+                        // Bez niej Pat połączyłby się ze starymi ustawieniami: przerywamy.
+                        var configReady = true
+                        do {
+                            try await ensurePatConfig()
+                        } catch {
+                            configReady = false
+                            sessionFailure = L("nie udało się zapisać konfiguracji Pat: %@", error.localizedDescription)
+                            addLog("APP", L("PRZERWANO: %@", sessionFailure ?? ""))
+                        }
+                        if configReady, startPat(target: P2P.connectURL(profile.connectURL(to: station), mode: mode), logPath: base.map { $0 + "-pat.log" }) {
+                            let patFinished = await waitUntil(timeout: 1800, {
                                 !self.patRunning || Task.isCancelled || self.patStuckAfterDisconnect || !self.xaraRunning
                             })
+                            if !patFinished {
+                                sessionTimedOut = true
+                                addLog("APP", L("Sesję zatrzymano po 30-minutowym limicie czasu"))
+                            }
                             if patRunning, patStuckAfterDisconnect {
                                 addLog("APP", L("Modem zgłosił koniec połączenia, a Pat nie zakończył pracy – kończę sesję"))
                             } else if patRunning, !xaraRunning {
                                 addLog("APP", L("PRZERWANO: modem zakończył pracę w trakcie sesji"))
                             }
                             await shutDownPat()
+                        } else if configReady {
+                            sessionFailure = L("Pat nie wystartował (szczegóły w logu)")
                         }
                         await pause(2)
                         stopRelays()
                     }
                 }
                 await shutDownXara()
+            } else {
+                sessionFailure = rigWarning ?? L("modem nie wystartował (szczegóły w logu)")
             }
             rigAfter = await readRig()
         }
