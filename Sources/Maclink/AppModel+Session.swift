@@ -371,7 +371,7 @@ extension AppModel {
     ///
     /// Gdy pracuje modem albo Pat przez radio, kolejność jest ważna dla nadajnika:
     /// T 0 → przerwanie Pat i modemu → najwyżej 3 s czekania → SIGKILL dla opornych →
-    /// drugie T 0 (rigctld wciąż działa) → dopiero potem rigctld i przekaźniki.
+    /// drugie T 0 (rigctld albo most TCI wciąż działa) → dopiero potem rigctld, most TCI i przekaźniki.
     /// Bez pracy radiowej zostaje szybka ścieżka bez polecenia T 0: na zewnętrzny serwer
     /// CAT, którego Maclink nie używał, nic nie wysyłamy.
     func prepareForQuit() async {
@@ -399,11 +399,15 @@ extension AppModel {
             xara?.interrupt()
         }
         let hamlib = hamlibProcess
+        // Most TCI także dopiero teraz, po drugim T 0; rozłączenie klienta (z trx:0,false,
+        // jeśli kluczował) ma się skończyć przed wyjściem.
+        let tci = tciClient
         stopCATServer()
         stopRelays()
         if radioActive {
-            _ = await waitUntil(timeout: 1) { !(hamlib?.isRunning ?? false) }
+            _ = await waitUntil(timeout: 1) { !(hamlib?.isRunning ?? false) && !(tci?.isConnected ?? false) }
         } else {
+            _ = await waitUntil(timeout: 1) { !(tci?.isConnected ?? false) }
             _ = await waitUntil(timeout: 2) { !self.patRunning && !self.xaraRunning }
         }
         pat?.forceKill()

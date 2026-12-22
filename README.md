@@ -41,6 +41,9 @@ and only enters a Winlink account.
   Data2G (gateways of the same modem; Mercury, ION-HF, Data2G and ARDOP are experimental)
 - Radio control through an external CAT server (e.g. CAT Share in FT-710
   Control) or the built-in Hamlib `rigctld` (300+ radio models, serial port)
+- TCI for SDR programs (ExpertSDR3, Thetis, deskHPSDR, Lyra…): frequency, mode
+  and PTT over TCI through a built-in rigctld bridge; audio stays on a sound
+  device or a virtual audio device
 - RMS gateway list with frequencies, distance, bearing and VOACAP path quality,
   a map, sorting and search, and a default station per profile
 - Gateway list over the air (Winlink INQUIRY, needs your own Winlink API key)

@@ -27,6 +27,9 @@ tylko dane konta Winlink.
   i Data2G (bramki tego samego modemu; Mercury, ION-HF, Data2G i ARDOP są eksperymentalne)
 - sterowanie radiem przez zewnętrzny serwer CAT (np. CAT Share w FT-710
   Control) albo wbudowany Hamlib `rigctld` (ponad 300 modeli, port szeregowy)
+- TCI dla programów SDR (ExpertSDR3, Thetis, deskHPSDR, Lyra…): częstotliwość,
+  tryb i PTT przez TCI dzięki wbudowanemu mostowi rigctld; dźwięk nadal przez
+  urządzenie dźwiękowe albo wirtualne urządzenie audio
 - lista bramek RMS z częstotliwościami, odległością, azymutem i jakością ścieżki
   z VOACAP, mapa, sortowanie i wyszukiwanie, stacja domyślna dla każdego profilu
 - lista bramek przez radio (zapytanie Winlink INQUIRY, wymaga własnego klucza API Winlink)

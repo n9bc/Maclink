@@ -30,6 +30,9 @@ struct RadioProfile: Codable, Equatable, Identifiable {
     var rigPort = 4532
     /// Ustawienia rigctld, gdy catSource == .hamlib.
     var hamlib = HamlibConfig()
+    /// Adres serwera TCI programu SDR, gdy catSource == .tci (ExpertSDR: 50001, Lyra/deskHPSDR: 40001).
+    var tciHost = "127.0.0.1"
+    var tciPort = 50001
     var captureDevice = "USB Audio Device"
     var playbackDevice = "USB Audio Device"
     var pttMethod: PTTMethod = .cat
@@ -156,6 +159,21 @@ struct RadioProfile: Codable, Equatable, Identifiable {
         return kind == .hf ? "\(bandwidth) Hz" : (fmWide ? "FM wide" : "FM narrow")
     }
 
+    /// Adres i port TCI są wypełnione (port 1…65535).
+    var tciIsComplete: Bool {
+        !tciHost.trimmingCharacters(in: .whitespaces).isEmpty && (1...65535).contains(tciPort)
+    }
+
+    /// Adres serwera CAT, z którym łączą się modemy i Maclink: rigctld uruchomiony przez Maclink,
+    /// most rigctld↔TCI w Maclink albo zewnętrzny serwer z profilu. Port 0 = serwer nie działa.
+    func catEndpoint(hamlibPort: Int?, tciBridgePort: Int?) -> (host: String, port: Int) {
+        switch catSource {
+        case .hamlib: return ("127.0.0.1", hamlibPort ?? 0)
+        case .tci: return ("127.0.0.1", tciBridgePort ?? 0)
+        case .external: return (rigHost, rigPort)
+        }
+    }
+
     /// PTT dla modemu: polecenie do serwera CAT pod podanym adresem albo VOX.
     func pttSpec(host: String, port: Int) -> String {
         switch pttMethod {
@@ -213,6 +231,8 @@ struct RadioProfile: Codable, Equatable, Identifiable {
         rigPort = try c.decodeIfPresent(Int.self, forKey: .rigPort) ?? rigPort
         catSource = try c.decodeIfPresent(CATSource.self, forKey: .catSource) ?? catSource
         hamlib = try c.decodeIfPresent(HamlibConfig.self, forKey: .hamlib) ?? hamlib
+        tciHost = try c.decodeIfPresent(String.self, forKey: .tciHost) ?? tciHost
+        tciPort = try c.decodeIfPresent(Int.self, forKey: .tciPort) ?? tciPort
         captureDevice = try c.decodeIfPresent(String.self, forKey: .captureDevice) ?? captureDevice
         playbackDevice = try c.decodeIfPresent(String.self, forKey: .playbackDevice) ?? playbackDevice
         pttMethod = try c.decodeIfPresent(PTTMethod.self, forKey: .pttMethod) ?? pttMethod

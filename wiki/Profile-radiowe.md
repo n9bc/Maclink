@@ -9,7 +9,7 @@ narzędzi; za nim idą strojenie, modem, lista bramek i stacja domyślna.
 | Tryb radia | HF: DATA-U (PKTUSB) albo USB · FM: FM albo DATA-FM (PKTFM) |
 | Modem | XaraNext (VARA), ARDOP, Mercury, ION-HF, Data2G — zobacz [Modemy](Modemy) |
 | Pasmo | VARA HF: 500 / 2300 / 2750 Hz · VARA FM: narrow / wide · ARDOP: 200–2000 Hz |
-| Sterowanie CAT | zewnętrzny serwer CAT albo wbudowany [Hamlib](Hamlib-PL) |
+| Sterowanie CAT | zewnętrzny serwer CAT, wbudowany [Hamlib](Hamlib-PL) albo TCI (programy SDR) |
 | PTT | przez serwer CAT albo VOX |
 | Dźwięk | wejście i wyjście audio |
 | Poziomy | suwak wysterowania (dB, ze wskaźnikiem TX i ALC), PTT lead/tail (ms), bufor nadawania (ms) |
@@ -23,6 +23,23 @@ wyłącz kompresor, ustaw szeroki filtr nadawania.
 **Strojenie.** Maclink ustawia najpierw częstotliwość, potem tryb (wiele
 radiów przy zmianie pasma przywraca tryb zapamiętany dla pasma) i odczytuje
 radio. Jeśli tryb nadal się nie zgadza, nie nadaje i zgłasza to w logu.
+
+## TCI (programy SDR)
+
+Dla programu SDR z serwerem TCI (ExpertSDR3, Thetis, deskHPSDR, Lyra i inne)
+wybierz w sterowaniu CAT **TCI** i wpisz adres oraz port programu: **50001**
+(ExpertSDR, domyślny) albo **40001** (Lyra, deskHPSDR). Najpierw włącz TCI
+w programie SDR.
+
+Maclink łączy się z programem przez TCI i uruchamia na 127.0.0.1 własny mały
+serwer zgodny z rigctld dla modemów, więc częstotliwość, tryb, PTT i split
+działają jak z każdym innym serwerem CAT. Wybierz PTT **przez serwer CAT**;
+radio kluczuje polecenie TCI `trx`. Dźwięk **nie** idzie (jeszcze) przez TCI:
+jako wejście i wyjście wybierz urządzenie dźwiękowe SDR albo wirtualne
+urządzenie audio (np. BlackHole) ustawione w programie SDR. Maclink nigdy nie
+wysyła TCI `start`/`stop`, więc nie włącza ani nie wyłącza SDR. Gdy
+połączenie TCI zerwie się w trakcie sesji, Maclink kończy sesję; sprawdź, czy
+radio nie zostało na nadawaniu.
 
 ## Kanał FM
 

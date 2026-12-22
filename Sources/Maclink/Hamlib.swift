@@ -6,6 +6,9 @@ enum CATSource: String, Codable, CaseIterable, Identifiable {
     case external
     /// Maclink sam uruchamia rigctld z Hamlib i steruje radiem przez port szeregowy.
     case hamlib
+    /// Program SDR z interfejsem TCI (WebSocket), np. ExpertSDR3 albo Thetis. Maclink łączy się
+    /// z nim i udostępnia modemom wewnętrzny serwer zgodny z rigctld (RigctlBridge).
+    case tci
 
     var id: String { rawValue }
 }

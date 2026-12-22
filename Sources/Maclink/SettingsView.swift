@@ -519,14 +519,16 @@ struct CATSettings: View {
                 )) {
                     Text(L("Zewnętrzny serwer CAT")).tag(CATSource.external)
                     Text(L("Hamlib (wbudowany)")).tag(CATSource.hamlib)
+                    Text("TCI").tag(CATSource.tci)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(width: 320)
+                .frame(width: 380)
             }
             .disabled(model.sessionActive)
 
-            if profile.catSource == .external {
+            switch profile.catSource {
+            case .external:
                 FieldRow(L("Adres i port")) {
                     TextField("host", text: $model.settings.rigHost)
                         .textFieldStyle(.roundedBorder)
@@ -540,7 +542,28 @@ struct CATSettings: View {
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: 560, alignment: .leading)
-            } else {
+            case .tci:
+                FieldRow(L("Adres i port")) {
+                    TextField("host", text: $model.settings.profile.tciHost)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 160)
+                    TextField("port", value: $model.settings.profile.tciPort, format: IntegerFormatStyle<Int>().grouping(.never))
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 70)
+                }
+                Text(L("Programy SDR z TCI: ExpertSDR3, Thetis, deskHPSDR, Lyra… Port 50001 albo 40001. Dźwięk nadal idzie przez urządzenie dźwiękowe albo wirtualne urządzenie audio."))
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: 560, alignment: .leading)
+                if profile.pttMethod == .cat {
+                    Text(L("PTT „przez serwer CAT” kluczuje radio poleceniem TCI trx (przez Maclink)."))
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: 560, alignment: .leading)
+                }
+            case .hamlib:
                 HamlibSettings(choosingModel: $choosingModel)
             }
         }
