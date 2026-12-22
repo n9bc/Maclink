@@ -9,7 +9,7 @@ toolbar; tuning, modem, gateway list and default station follow it.
 | Radio mode | HF: DATA-U (PKTUSB) or USB · FM: FM or DATA-FM (PKTFM) |
 | Modem | XaraNext (VARA), ARDOP, Mercury, ION-HF, Data2G — see [Modems](Modems) |
 | Bandwidth | VARA HF: 500 / 2300 / 2750 Hz · VARA FM: narrow / wide · ARDOP: 200–2000 Hz |
-| CAT control | external CAT server or built-in [Hamlib](Hamlib) |
+| CAT control | external CAT server, built-in [Hamlib](Hamlib), or TCI (SDR programs) |
 | PTT | via CAT server, or VOX |
 | Audio | input and output sound device |
 | Levels | drive slider (dB, with TX and ALC meters), PTT lead/tail (ms), TX buffer (ms) |
@@ -23,6 +23,23 @@ speech processor, use a wide TX filter.
 **Tuning.** Maclink sets the frequency first and the mode second (many radios
 restore the band's last mode on a band change), then reads the radio back.
 If the mode is still wrong, it refuses to transmit and says so.
+
+## TCI (SDR programs)
+
+Choose **TCI** under CAT control for an SDR program with a TCI server:
+ExpertSDR3, Thetis, deskHPSDR, Lyra and others. Enter the program's address
+and port: **50001** (ExpertSDR, the default) or **40001** (Lyra, deskHPSDR).
+Turn TCI on in the SDR program first.
+
+Maclink connects to the program over TCI and runs its own small
+rigctld-compatible server on 127.0.0.1 for the modems, so frequency, mode,
+PTT and split work as with any other CAT server. Use PTT **via CAT server**;
+it keys the radio with the TCI `trx` command. Audio does **not** go over TCI
+yet: pick the SDR's sound device, or a virtual audio device (e.g. BlackHole)
+routed in the SDR program, as input and output. Maclink never sends TCI
+`start`/`stop`, so it does not switch the SDR on or off. If the TCI
+connection drops during a session, Maclink ends the session; check that the
+radio is not left transmitting.
 
 ## FM channel
 

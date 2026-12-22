@@ -1,7 +1,7 @@
 import Foundation
 import Darwin
 
-/// Stan radia odczytany przez rigctld (CAT Share).
+/// Stan radia odczytany przez serwer CAT (rigctld).
 struct RigState: Equatable {
     var frequencyHz: Int
     var mode: String
@@ -18,7 +18,7 @@ enum RigError: Error, LocalizedError {
     var errorDescription: String? {
         switch self {
         case .resolve(let m): return L("nie można ustalić adresu: %@", m)
-        case .connect(let m): return L("brak połączenia z CAT Share (%@). Czy FT-710 Control działa i CAT Share jest włączony?", m)
+        case .connect(let m): return L("brak połączenia z serwerem CAT (%@). Sprawdź, czy program CAT działa, a przy wbudowanym Hamlib: kabel USB radia, model radia i port szeregowy.", m)
         case .io(let m): return L("błąd transmisji: %@", m)
         case .rig(let m): return L("radio odrzuciło polecenie: %@", m)
         }
@@ -216,6 +216,31 @@ struct RigctlClient {
                 }
             }
             return rejected
+        }
+    }
+
+    /// Włącza albo wyłącza nadajnik (`T 1` / `T 0`). Serwer potwierdza odpowiedzią RPRT.
+    func setPTT(_ on: Bool) throws {
+        try withConnection { fd in
+            _ = try exchange(fd, on ? "T 1" : "T 0", expectedLines: 1)
+        }
+    }
+
+    /// Odczyt stanu nadajnika (`t`): true, gdy radio nadaje.
+    func readPTT() throws -> Bool {
+        try withConnection { fd -> Bool in
+            let lines = try exchange(fd, "t", expectedLines: 1)
+            guard let first = lines.first else {
+                throw RigError.io(L("nieoczekiwana odpowiedź na %@: %@", "t", "\(lines)"))
+            }
+            switch first {
+            case "0": return false
+            case "1": return true
+            default:
+                // Niektóre serwery zwracają inne niezerowe wartości dla różnych źródeł PTT.
+                if let value = Int(first) { return value != 0 }
+                throw RigError.io(L("nieoczekiwana odpowiedź na %@: %@", "t", "\(lines)"))
+            }
         }
     }
 

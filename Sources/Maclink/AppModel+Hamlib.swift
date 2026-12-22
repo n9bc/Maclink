@@ -4,18 +4,22 @@ import Foundation
 extension AppModel {
     /// Adres serwera CAT dla aktywnego profilu.
     var catEndpoint: (host: String, port: Int) {
-        let profile = settings.profile
-        if profile.catSource == .hamlib {
-            return ("127.0.0.1", hamlibPort ?? 0)
-        }
-        return (profile.rigHost, profile.rigPort)
+        settings.profile.catEndpoint(hamlibPort: hamlibPort, tciBridgePort: tciBridgePort)
     }
 
     /// Dla profilu Hamlib uruchamia rigctld (o ile nie działa już z tymi ustawieniami)
-    /// i czeka, aż zacznie przyjmować połączenia. Dla zewnętrznego serwera nic nie robi.
+    /// i czeka, aż zacznie przyjmować połączenia. Dla profilu TCI łączy się z programem SDR
+    /// i uruchamia most rigctld↔TCI. Dla zewnętrznego serwera nic nie robi.
     func ensureCATServer() async -> Bool {
+        // W trakcie zamykania aplikacji kończąca się sesja nie może uruchomić rigctld od nowa
+        // ani (przy zewnętrznym serwerze CAT) zacząć nowej pracy z radiem.
+        guard !quitting else { return false }
         let profile = settings.profile
-        guard profile.catSource == .hamlib else { return true }
+        switch profile.catSource {
+        case .external: return true
+        case .tci: return await ensureTCIBridge(profile)
+        case .hamlib: break
+        }
         guard profile.hamlib.isComplete else {
             rigWarning = L("Hamlib: wybierz model radia i port szeregowy w profilu.")
             addLog("CAT", rigWarning ?? "")
@@ -96,8 +100,108 @@ extension AppModel {
         return false
     }
 
-    /// Zatrzymuje rigctld i zwalnia port szeregowy radia.
+    /// Profil TCI: łączy się z serwerem TCI programu SDR (o ile nie jest już połączony z tym
+    /// adresem) i uruchamia na 127.0.0.1 most zgodny z rigctld, z którym łączą się modemy.
+    private func ensureTCIBridge(_ profile: RadioProfile) async -> Bool {
+        guard profile.tciIsComplete else {
+            rigWarning = L("TCI: podaj adres i port programu SDR w profilu.")
+            addLog("TCI", rigWarning ?? "")
+            return false
+        }
+        let host = profile.tciHost.trimmingCharacters(in: .whitespaces)
+        let port = profile.tciPort
+        let signature = "\(host):\(port)"
+        if let current = tciClient, current.isConnected, tciBridge != nil, tciBridgePort != nil, tciSignature == signature {
+            return true
+        }
+        stopCATServer()
+        addLog("TCI", L("łączę z serwerem TCI %@", signature))
+        let client = TCIClient(host: host, port: port)
+        client.onLog = { [weak self] line in
+            Task { @MainActor [weak self] () -> Void in
+                self?.addLog("TCI", line)
+            }
+        }
+        client.onDisconnect = { [weak self, weak client] reason in
+            Task { @MainActor [weak self] () -> Void in
+                self?.tciConnectionLost(client, reason: reason)
+            }
+        }
+        // Zapamiętany przed łączeniem: stopCATServer w trakcie łączenia (zmiana profilu,
+        // zamykanie aplikacji) rozłącza go, a sprawdzenie niżej nie uruchomi wtedy mostu.
+        tciClient = client
+        tciSignature = signature
+        do {
+            try await Task.detached { try client.connect(timeout: 8) }.value
+        } catch {
+            if tciClient === client {
+                tciClient = nil
+                tciSignature = nil
+            }
+            Task.detached { client.disconnect() }
+            rigWarning = L("Brak połączenia TCI z %@. Czy program SDR działa i ma włączone TCI? Domyślne porty: 50001 (ExpertSDR) albo 40001.", signature)
+            addLog("TCI", L("BŁĄD: %@ (%@)", rigWarning ?? "", error.localizedDescription))
+            return false
+        }
+        guard tciClient === client, !quitting else {
+            Task.detached { client.disconnect() }
+            return false
+        }
+        addLog("TCI", L("połączono z %@", client.serverDescription ?? signature))
+        let bridge = RigctlBridge(backend: client)
+        bridge.onLog = { [weak self] line in
+            Task { @MainActor [weak self] () -> Void in
+                self?.addLog("TCI", line)
+            }
+        }
+        do {
+            let bridgePort = try bridge.start(port: 0)
+            tciBridge = bridge
+            tciBridgePort = bridgePort
+            addLog("TCI", L("serwer rigctld dla modemów: 127.0.0.1:%ld", bridgePort))
+            return true
+        } catch {
+            addLog("TCI", L("BŁĄD uruchomienia serwera rigctld dla TCI: %@", error.localizedDescription))
+            stopCATServer()
+            return false
+        }
+    }
+
+    /// Program SDR zamknął połączenie TCI (albo przestał odpowiadać).
+    func tciConnectionLost(_ client: TCIClient?, reason: String) {
+        // Tylko bieżące, w pełni uruchomione połączenie; stopCATServer najpierw zeruje tciClient,
+        // więc zamknięcie przez Maclink nie trafia tutaj.
+        guard let client, tciClient === client, tciBridge != nil else { return }
+        addLog("TCI", L("połączenie TCI przerwane: %@", reason))
+        stopCATServer()
+        if sessionActive {
+            // Bez TCI modem nie przełączy radia na nadawanie ani z niego: kończymy sesję.
+            rigWarning = L("Połączenie TCI z programem SDR przerwane w trakcie sesji. Sprawdź, czy radio nie nadaje.")
+            addLog("CAT", L("BŁĄD: %@", rigWarning ?? ""))
+            cancelSession()
+        } else {
+            rigWarning = L("Połączenie TCI z programem SDR przerwane: %@", reason)
+        }
+    }
+
+    /// Zatrzymuje most rigctld↔TCI i rozłącza klienta TCI (klient sam wysyła trx:0,false,
+    /// jeśli kluczował radio). Rozłączenie poza wątkiem głównym, bo może chwilę potrwać.
+    func stopTCIBridge() {
+        let bridge = tciBridge
+        let client = tciClient
+        tciBridge = nil
+        tciBridgePort = nil
+        tciClient = nil
+        tciSignature = nil
+        bridge?.stop()
+        if let client {
+            Task.detached { client.disconnect() }
+        }
+    }
+
+    /// Zatrzymuje rigctld i zwalnia port szeregowy radia; dla TCI zatrzymuje most i rozłącza klienta.
     func stopCATServer() {
+        stopTCIBridge()
         guard let process = hamlibProcess else { return }
         hamlibProcess = nil
         hamlibPort = nil
@@ -111,8 +215,78 @@ extension AppModel {
 
     /// Po ręcznym odczycie radia (poza sesją) zwalnia port szeregowy.
     func releaseCATIfIdle() {
-        if !sessionActive {
+        if !radioInUse {
             stopCATServer()
+        }
+    }
+
+    /// Radio i modem są zajęte: sesja, podgląd pasma, nasłuch P2P, czat albo działający modem.
+    /// Wtedy nie wolno przełączać profilu ani zatrzymywać rigctld z interfejsu.
+    var radioInUse: Bool {
+        sessionActive || listening || p2pListening || chatActive || xaraRunning
+    }
+
+    /// Zwalnia PTT poleceniem CAT `T 0` i sprawdza odczytem `t`, że radio nie nadaje.
+    /// Tylko dla profili z PTT przez CAT i tylko wtedy, gdy serwer CAT jest dostępny
+    /// (rigctld albo most TCI Maclink działa, albo profil wskazuje zewnętrzny serwer). Wywoływane po
+    /// zakończeniu modemu albo Pat używanego przez radio: zawieszony albo zabity modem
+    /// mógł zostawić włączony nadajnik. Błędy trafiają do logu; nic nie blokuje wątku głównego.
+    /// Zwolnienie PTT po zakończeniu modemu albo Pat. Zadanie jest zapamiętane, żeby
+    /// zamykanie przepływu (shutDownXara, shutDownPat) zaczekało na nie przed zatrzymaniem rigctld.
+    func scheduleUnkey(reason: String) {
+        let previous = pendingUnkey
+        pendingUnkey = Task { [weak self] in
+            await previous?.value
+            await self?.unkeyRadio(reason: reason)
+        }
+    }
+
+    /// Czeka na zaplanowane zwolnienie PTT (o ile jest).
+    func awaitPendingUnkey() async {
+        await pendingUnkey?.value
+    }
+
+    func unkeyRadio(reason: String) async {
+        let profile = settings.profile
+        guard profile.pttMethod == .cat else { return }
+        let host: String
+        let port: Int
+        switch profile.catSource {
+        case .hamlib:
+            guard let hamlibPort, hamlibRunning else { return }
+            host = "127.0.0.1"
+            port = hamlibPort
+        case .tci:
+            // Przez most rigctld↔TCI, póki działa (T 0 → trx:0,false).
+            guard let tciBridgePort, tciBridge != nil else { return }
+            host = "127.0.0.1"
+            port = tciBridgePort
+        case .external:
+            guard !profile.rigHost.isEmpty, profile.rigPort > 0 else { return }
+            host = profile.rigHost
+            port = profile.rigPort
+        }
+        let client = RigctlClient(host: host, port: port, attempts: 1)
+        addLog("CAT", L("zwalniam PTT (T 0): %@", reason))
+        let setError: Error? = await Task.detached { () -> Error? in
+            do {
+                try client.setPTT(false)
+                return nil
+            } catch {
+                return error
+            }
+        }.value
+        if let setError {
+            addLog("CAT", L("UWAGA: polecenie T 0 nie powiodło się: %@", setError.localizedDescription))
+        }
+        do {
+            let transmitting = try await Task.detached { try client.readPTT() }.value
+            if transmitting {
+                rigWarning = L("RADIO NADAL NADAJE po poleceniu T 0. Wyłącz nadajnik ręcznie (przycisk PTT/MOX w radiu)!")
+                addLog("CAT", L("BŁĄD: %@", rigWarning ?? ""))
+            }
+        } catch {
+            addLog("CAT", L("nie można odczytać stanu PTT: %@", error.localizedDescription))
         }
     }
 

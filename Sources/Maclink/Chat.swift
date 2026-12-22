@@ -152,7 +152,7 @@ extension AppModel {
 
     /// Włącza czat: radio na częstotliwości (opcjonalnie), modem z nasłuchem połączeń.
     func startChat(dialHz: Int?) {
-        guard chatState == .off, !sessionActive, !p2pListening else { return }
+        guard chatState == .off, !sessionActive, !p2pListening, !quitting else { return }
         guard settings.profile.activeModem.usesVaraHost else {
             chatStatus = L("Czat działa z modemami w stylu VARA (XaraNext). Dla ARDOP jeszcze go nie ma.")
             return

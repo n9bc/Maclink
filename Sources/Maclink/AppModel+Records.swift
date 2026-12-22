@@ -56,8 +56,21 @@ extension AppModel {
             sessionStatus = L("Brak profilu radia dla tej stacji (%@)", favorite.kind == .hf ? "VARA HF" : "VARA FM")
             return
         }
+        // Czat zajmuje radio i modem: connect(to:) i tak by odmówił, ale dopiero po zmianie profilu.
+        if chatActive {
+            sessionStatus = L("Najpierw wyłącz czat – zajmuje radio i modem.")
+            addLog("APP", sessionStatus)
+            return
+        }
         if profile.id != settings.profile.id {
+            // Zmiana profilu zatrzymałaby rigctld nasłuchu P2P albo podglądu pasma.
+            if p2pListening || listening || xaraRunning {
+                sessionStatus = L("Stacja %@ wymaga profilu „%@”. Najpierw wyłącz nasłuch P2P albo podgląd pasma.", favorite.station.callsign, profile.name)
+                addLog("APP", sessionStatus)
+                return
+            }
             selectProfile(profile.id)
+            guard settings.profile.id == profile.id else { return }
         }
         connect(to: favorite.station)
     }

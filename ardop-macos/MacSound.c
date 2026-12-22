@@ -747,9 +747,31 @@ int SoundCardWrite(short * input, unsigned int nSamples)
 	if (!playOpen)
 		return 0;
 
-	// Czekamy, aż w buforze wyjściowym zmieszczą się nowe próbki.
+	// Maclink: czekamy, aż w buforze wyjściowym zmieszczą się nowe próbki, ale najwyżej
+	// około 2 s. Gdy karta dźwiękowa przestała odbierać próbki (odłączone urządzenie USB,
+	// zawieszone CoreAudio), nadajnik nie może zostać włączony bez końca: zwalniamy PTT
+	// i porzucamy tę porcję. Do czasu, aż bufor znów przyjmie próbki, kolejne porcje są
+	// porzucane od razu, bez ponownego czekania.
+	static BOOL playbackStalled = FALSE;
+	int waited = 0;
+
 	while (mac_audio_playback_space() < nSamples)
+	{
+		if (blnClosing || playbackStalled || waited >= 200)  // 200 * 10 ms
+		{
+			if (!playbackStalled && !blnClosing)
+			{
+				ZF_LOGE("Playback buffer not draining (sound device stalled?). Releasing PTT and dropping TX audio.");
+			}
+			if (!blnClosing)
+				playbackStalled = TRUE;
+			KeyPTT(FALSE);
+			return 0;
+		}
 		txSleep(10);
+		waited++;
+	}
+	playbackStalled = FALSE;
 
 	return PackSamplesAndSend(input, nSamples);
 }
@@ -1061,6 +1083,13 @@ BOOL KeyPTT(BOOL blnPTT)
 		RadioPTT(blnPTT);
 
 	ZF_LOGD("[Main.KeyPTT]  PTT-%s", BoolString[blnPTT]);
+
+	// Maclink: zmiana PTT na standardowe wyjście, żeby Maclink widział nadawanie ARDOP.
+	if ((blnPTT ? 1 : 0) != (blnLastPTT ? 1 : 0))
+	{
+		printf("%s\n", blnPTT ? "PTT ON" : "PTT OFF");
+		fflush(stdout);
+	}
 
 	blnLastPTT = blnPTT;
 	SetLED(0, blnPTT);

@@ -13,11 +13,30 @@ final class ProfileTests: XCTestCase {
         XCTAssertEqual(settings.profiles.count, 2)
         XCTAssertEqual(settings.profile.kind, .hf)
         XCTAssertEqual(settings.profiles[1].kind, .fm)
-        XCTAssertEqual(settings.profiles[1].rigPort, 4599)
+        // Nowa instalacja: neutralne profile bez założeń co do konkretnego radia.
+        for profile in settings.profiles {
+            XCTAssertEqual(profile.catSource, .hamlib)
+            XCTAssertFalse(profile.hamlib.isComplete, "model i port wybiera użytkownik")
+            XCTAssertEqual(profile.hamlib.model, 0)
+            XCTAssertEqual(profile.captureDevice, "")
+            XCTAssertEqual(profile.playbackDevice, "")
+            XCTAssertEqual(profile.pttMethod, .cat)
+        }
+        XCTAssertEqual(settings.profiles.map(\.name), ["Radio HF", "Radio FM"])
+    }
+
+    func testStoredProfileDefaultsUnchanged() throws {
+        // Brakujące klucze w zapisanym profilu nadal dostają dotychczasowe wartości.
+        let old = #"{"name":"Stary"}"#
+        let decoded = try JSONDecoder().decode(RadioProfile.self, from: Data(old.utf8))
+        XCTAssertEqual(decoded.catSource, .external)
+        XCTAssertEqual(decoded.rigPort, 4532)
+        XCTAssertEqual(decoded.captureDevice, "USB Audio Device")
     }
 
     func testFMModemArguments() {
         var settings = Settings()
+        settings.profiles = [.ft710, .ic706]
         settings.callsign = "SP5XTF"
         settings.activeProfileID = settings.profiles[1].id
         settings.captureDevice = "USB Audio CODEC"

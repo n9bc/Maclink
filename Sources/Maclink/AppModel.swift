@@ -160,6 +160,13 @@ final class AppModel: ObservableObject {
     var hostLines = HostLineBuffer()
     var hamlibPort: Int?
     var hamlibSignature: [String]?
+    // TCI: klient programu SDR i wewnętrzny serwer zgodny z rigctld dla modemów
+    var tciClient: TCIClient?
+    var tciBridge: RigctlBridge?
+    /// Port, na którym słucha most rigctld↔TCI (127.0.0.1).
+    var tciBridgePort: Int?
+    /// Adres serwera TCI, z którym połączony jest `tciClient`.
+    var tciSignature: String?
 
     // Konto Winlink
     @Published var accountReady = false
@@ -170,6 +177,13 @@ final class AppModel: ObservableObject {
     // Sesja
     @Published var sessionActive = false
     @Published var sessionStatus = ""
+    /// Konkretny powód przerwania sesji (np. zajęte porty, brak urządzenia audio); podsumowanie
+    /// sesji pokazuje go zamiast ogólnego „nie udało się połączyć”.
+    @Published var sessionFailure: String?
+    /// Błąd wymiany poczty zgłoszony przez Pat („Exchange failed: …”) po nawiązaniu połączenia.
+    @Published var sessionExchangeError: String?
+    /// Sesja radiowa zatrzymana przez 30-minutowy limit czasu.
+    var sessionTimedOut = false
 
     // Log: widok odświeża się przez `logVersion`, najwyżej 10 razy na sekundę.
     var log: [LogLine] = []
@@ -179,6 +193,14 @@ final class AppModel: ObservableObject {
 
     var xara: ManagedProcess?
     var pat: ManagedProcess?
+    /// Bieżący Pat łączy się przez radio (nie telnet): po jego końcu zwalniamy PTT.
+    var patOverRadio = false
+    /// Trwa zamykanie aplikacji: rigctld nie jest już uruchamiany ponownie.
+    var quitting = false
+    /// Zwolnienie PTT zaplanowane po zakończeniu modemu albo Pat (scheduleUnkey).
+    var pendingUnkey: Task<Void, Never>?
+    /// prepareForQuit zakończone: `shutdown()` z willTerminate nie robi już nic.
+    var quitPrepared = false
     var sessionTask: Task<Void, Never>?
     // Połączenia cykliczne
     @Published var autoConnectNext: Date?

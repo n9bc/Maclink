@@ -30,6 +30,9 @@ struct RadioProfile: Codable, Equatable, Identifiable {
     var rigPort = 4532
     /// Ustawienia rigctld, gdy catSource == .hamlib.
     var hamlib = HamlibConfig()
+    /// Adres serwera TCI programu SDR, gdy catSource == .tci (ExpertSDR: 50001, Lyra/deskHPSDR: 40001).
+    var tciHost = "127.0.0.1"
+    var tciPort = 50001
     var captureDevice = "USB Audio Device"
     var playbackDevice = "USB Audio Device"
     var pttMethod: PTTMethod = .cat
@@ -90,6 +93,32 @@ struct RadioProfile: Codable, Equatable, Identifiable {
         return profile
     }
 
+    /// Neutralny profil HF dla nowej instalacji i przycisku „Nowy”: wbudowany Hamlib bez
+    /// wybranego modelu i portu, bez wybranych urządzeń audio, PTT przez CAT. Nazwa nie
+    /// zależy od języka (ustawienia powstają, zanim znany jest język interfejsu).
+    /// Uwaga: domyślne wartości pól wyżej zostają bez zmian, bo init(from:) uzupełnia nimi
+    /// brakujące klucze w zapisanych profilach.
+    static var newHF: RadioProfile {
+        var profile = RadioProfile()
+        profile.name = "Radio HF"
+        profile.kind = .hf
+        profile.catSource = .hamlib
+        profile.hamlib = HamlibConfig()
+        profile.captureDevice = ""
+        profile.playbackDevice = ""
+        profile.pttMethod = .cat
+        return profile
+    }
+
+    /// Neutralny profil FM (VARA FM), jak `newHF`.
+    static var newFM: RadioProfile {
+        var profile = newHF
+        profile.name = "Radio FM"
+        profile.kind = .fm
+        profile.band = "2m"
+        return profile
+    }
+
     /// Tryby radia do wyboru dla danego rodzaju łączności: (nazwa Hamlib, opis).
     static func rigModes(for kind: RadioKind) -> [(mode: String, label: String)] {
         switch kind {
@@ -128,6 +157,21 @@ struct RadioProfile: Codable, Equatable, Identifiable {
     var modemDescription: String {
         if kind == .hf, activeModem == .ardop { return "ARDOP \(ardopBandwidth) Hz" }
         return kind == .hf ? "\(bandwidth) Hz" : (fmWide ? "FM wide" : "FM narrow")
+    }
+
+    /// Adres i port TCI są wypełnione (port 1…65535).
+    var tciIsComplete: Bool {
+        !tciHost.trimmingCharacters(in: .whitespaces).isEmpty && (1...65535).contains(tciPort)
+    }
+
+    /// Adres serwera CAT, z którym łączą się modemy i Maclink: rigctld uruchomiony przez Maclink,
+    /// most rigctld↔TCI w Maclink albo zewnętrzny serwer z profilu. Port 0 = serwer nie działa.
+    func catEndpoint(hamlibPort: Int?, tciBridgePort: Int?) -> (host: String, port: Int) {
+        switch catSource {
+        case .hamlib: return ("127.0.0.1", hamlibPort ?? 0)
+        case .tci: return ("127.0.0.1", tciBridgePort ?? 0)
+        case .external: return (rigHost, rigPort)
+        }
     }
 
     /// PTT dla modemu: polecenie do serwera CAT pod podanym adresem albo VOX.
@@ -187,6 +231,8 @@ struct RadioProfile: Codable, Equatable, Identifiable {
         rigPort = try c.decodeIfPresent(Int.self, forKey: .rigPort) ?? rigPort
         catSource = try c.decodeIfPresent(CATSource.self, forKey: .catSource) ?? catSource
         hamlib = try c.decodeIfPresent(HamlibConfig.self, forKey: .hamlib) ?? hamlib
+        tciHost = try c.decodeIfPresent(String.self, forKey: .tciHost) ?? tciHost
+        tciPort = try c.decodeIfPresent(Int.self, forKey: .tciPort) ?? tciPort
         captureDevice = try c.decodeIfPresent(String.self, forKey: .captureDevice) ?? captureDevice
         playbackDevice = try c.decodeIfPresent(String.self, forKey: .playbackDevice) ?? playbackDevice
         pttMethod = try c.decodeIfPresent(PTTMethod.self, forKey: .pttMethod) ?? pttMethod
@@ -228,7 +274,8 @@ struct Settings: Codable, Equatable {
     var winlinkAPIKey = ""
     /// Połączenia cykliczne z ulubionymi stacjami.
     var autoConnect = AutoConnectSettings()
-    var profiles: [RadioProfile] = [.ft710, .ic706]
+    /// Nowa instalacja: neutralne profile HF i FM (bez założeń co do modelu radia).
+    var profiles: [RadioProfile] = [.newHF, .newFM]
     var activeProfileID: UUID?
 
     static let defaultsKey = "Maclink.settings.v1"

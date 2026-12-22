@@ -119,6 +119,7 @@ final class HamlibTests: XCTestCase {
 
     func testModemPTTFollowsCATEndpoint() {
         var settings = Settings()
+        settings.profiles = [.ft710]
         settings.callsign = "SP5XTF"
         let args = settings.xaraArguments(recordPath: nil, logPath: nil, cat: ("127.0.0.1", 4544))
         XCTAssertEqual(args[args.firstIndex(of: "--ptt")! + 1], "rigctld:127.0.0.1:4544")

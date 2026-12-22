@@ -1,0 +1,124 @@
+From 1f516a116ed7ba98e6be8dadbde230d48b048fbd Mon Sep 17 00:00:00 2001
+From: MacLink <maclink@localhost>
+Date: Tue, 22 Dec 2026 02:19:33 +0000
+Subject: [PATCH] MacLink: listen on localhost only
+
+The modem's TCP host ports, UDP GUI port and web GUI were bound to all network
+interfaces, so anyone on the local network could drive the modem and key
+the transmitter. MacLink's clients all connect via localhost.
+
+The web GUI WebSocket also rejects handshakes whose Origin header is not
+http://127.0.0.1:<port> or http://localhost:<port>, so a web page open
+in a browser cannot reach it either.
+---
+ lib/ws_server/ws_server.c     | 57 +++++++++++++++++++++++++++++++++--
+ src/common/TCPHostInterface.c |  4 +--
+ 2 files changed, 57 insertions(+), 4 deletions(-)
+
+diff --git a/lib/ws_server/ws_server.c b/lib/ws_server/ws_server.c
+index a542627..c5697db 100644
+--- a/lib/ws_server/ws_server.c
++++ b/lib/ws_server/ws_server.c
+@@ -880,6 +880,53 @@ int sendHttpErr(const char *errstr, const char *uri, int s_cnum) {
+ }
+ 
+ 
++// MacLink: return true if every Origin header in the null terminated http
++// request headers in http_buf is http://127.0.0.1:<port> or
++// http://localhost:<port> (port = this server's port), or if there is no
++// Origin header at all (non-browser clients).  Header names are matched
++// without regard to case.
++static bool ws_origin_allowed(const char *http_buf) {
++	char allowed1[32];
++	char allowed2[32];
++	const char *line = http_buf;
++	snprintf(allowed1, sizeof(allowed1), "http://127.0.0.1:%s", ws_port_str);
++	snprintf(allowed2, sizeof(allowed2), "http://localhost:%s", ws_port_str);
++	while ((line = strstr(line, "\r\n")) != NULL) {
++		const char *name = "origin:";
++		const char *p = line + 2;
++		const char *end;
++		size_t len;
++		int i;
++		line += 2;
++		for (i = 0; name[i] != 0; i++) {
++			char c = p[i];
++			if (c >= 'A' && c <= 'Z')
++				c = c - 'A' + 'a';
++			if (c != name[i])
++				break;
++		}
++		if (name[i] != 0)
++			continue;  // not an Origin header
++		p += i;
++		while (*p == ' ' || *p == '\t')
++			p++;
++		end = strstr(p, "\r\n");
++		if (end == NULL)
++			return (false);
++		while (end > p && (end[-1] == ' ' || end[-1] == '\t'))
++			end--;
++		len = end - p;
++		if (!(len == strlen(allowed1) && strncmp(p, allowed1, len) == 0)
++			&& !(len == strlen(allowed2) && strncmp(p, allowed2, len) == 0)
++		) {
++			ws_error("WS: Rejecting WebSocket from Origin '%.*s'.", (int)len, p);
++			return (false);
++		}
++	}
++	return (true);
++}
++
++
+ // Return 0 for a valid/expected request including data partially
+ //  sent that will be retried.
+ // Return -1 for a bad or unexpected request.
+@@ -965,6 +1012,11 @@ int process_http_req(){
+ 	)
+ 		// Not a valid request to upgrade to WebSocket
+ 		return sendHttpErr("HTTP/1.1 400 Bad Request\r\n\r\n", uri, cnum);
++	// MacLink: accept the WebSocket only from pages served by this host on
++	// localhost (or from clients that send no Origin, such as non-browsers).
++	// Otherwise any web page open in a browser could key the transmitter.
++	if (!ws_origin_allowed(http_buf))
++		return sendHttpErr("HTTP/1.1 403 Forbidden\r\n\r\n", uri, cnum);
+ 	if ((sendfrSize = ws_handshake(tmpptr + 21, hs_resp, sizeof(hs_resp))) == -1)
+ 		return sendHttpErr("HTTP/1.1 400 Bad Request\r\n\r\n", uri, cnum);
+ 	if (send_to_socket(cnum, hs_resp, sendfrSize) != sendfrSize) {
+@@ -1195,8 +1247,9 @@ SOCKET get_listener_socket(void)
+ 	memset(&hints, 0, sizeof hints);
+ 	hints.ai_family = AF_INET;  // AF_UNSPEC would allow ipv4 or ipv6
+ 	hints.ai_socktype = SOCK_STREAM;
+-	hints.ai_flags = AI_PASSIVE;
+-	if ((rv = getaddrinfo(NULL, ws_port_str, &hints, &ai)) != 0) {
++	hints.ai_flags = AI_PASSIVE | AI_NUMERICHOST;
++	// MacLink: listen on localhost only (the web GUI has no authentication).
++	if ((rv = getaddrinfo("127.0.0.1", ws_port_str, &hints, &ai)) != 0) {
+ 		// TODO:  While gai_strerror() is available for WIN32, the
+ 		// Microsoft documentation recommends using WSAGetLastError()
+ 		// instead.
+diff --git a/src/common/TCPHostInterface.c b/src/common/TCPHostInterface.c
+index 4044ae4..10b7839 100644
+--- a/src/common/TCPHostInterface.c
++++ b/src/common/TCPHostInterface.c
+@@ -490,7 +490,7 @@ SOCKET OpenSocket4(int port)
+ 
+ 	psin=&local_sin;
+ 	psin->sin_family = AF_INET;
+-	psin->sin_addr.s_addr = INADDR_ANY;
++	psin->sin_addr.s_addr = htonl(INADDR_LOOPBACK);  // MacLink: localhost only
+ 
+ 	if (port)
+ 	{
+@@ -536,7 +536,7 @@ SOCKET OpenUDPSocket(int port)
+ 
+ 	psin=&local_sin;
+ 	psin->sin_family = AF_INET;
+-	psin->sin_addr.s_addr = INADDR_ANY;
++	psin->sin_addr.s_addr = htonl(INADDR_LOOPBACK);  // MacLink: localhost only
+ 
+ 	if (port)
+ 	{
+-- 
+2.43.0
+

@@ -136,8 +136,10 @@ struct ContentView: View {
                 ) {
                     model.connectTelnet()
                 }
-                .disabled(model.sessionActive)
-                .help(L("Wymień pocztę przez internet (telnet), bez radia"))
+                .disabled(model.sessionActive || model.telnetBlocked)
+                .help(model.telnetBlocked
+                      ? L("Niedostępne w trakcie nasłuchu P2P albo czatu – połączenie przez internet zamknęłoby ich Pat.")
+                      : L("Wymień pocztę przez internet (telnet), bez radia"))
             }
         }
         .sheet(item: $model.draft) { draft in
