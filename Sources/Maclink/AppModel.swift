@@ -190,6 +190,8 @@ final class AppModel: ObservableObject {
     var patOverRadio = false
     /// Trwa zamykanie aplikacji: rigctld nie jest już uruchamiany ponownie.
     var quitting = false
+    /// Zwolnienie PTT zaplanowane po zakończeniu modemu albo Pat (scheduleUnkey).
+    var pendingUnkey: Task<Void, Never>?
     /// prepareForQuit zakończone: `shutdown()` z willTerminate nie robi już nic.
     var quitPrepared = false
     var sessionTask: Task<Void, Never>?

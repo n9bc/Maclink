@@ -32,21 +32,34 @@ extension AppModel {
 
     /// Zamyka Pat: najpierw przerwaniem, w ostateczności siłowo (potrafi zawisnąć w „Waiting for clear channel”).
     func shutDownPat() async {
-        guard patRunning else { return }
+        guard patRunning else {
+            await awaitPendingUnkey()
+            return
+        }
         stopPat()
-        if await waitUntil(timeout: 6, { !self.patRunning }) { return }
+        if await waitUntil(timeout: 6, { !self.patRunning }) {
+            await awaitPendingUnkey()
+            return
+        }
         addLog("APP", L("Pat nie zakończył pracy po przerwaniu – zamykam go siłowo"))
         pat?.forceKill()
-        if await waitUntil(timeout: 3, { !self.patRunning }) { return }
+        if await waitUntil(timeout: 3, { !self.patRunning }) {
+            await awaitPendingUnkey()
+            return
+        }
         pat = nil
         patRunning = false
         patOverRadio = false
+        await awaitPendingUnkey()
     }
 
     func shutDownXara() async {
-        guard xaraRunning else { return }
-        stopXara()
-        _ = await waitUntil(timeout: 8, { !self.xaraRunning })
+        if xaraRunning {
+            stopXara()
+            _ = await waitUntil(timeout: 8, { !self.xaraRunning })
+        }
+        // T 0 po zakończeniu modemu musi dojść, zanim przepływ zatrzyma rigctld.
+        await awaitPendingUnkey()
     }
 
     func connectFavorite() {
@@ -59,7 +72,7 @@ extension AppModel {
 
     /// Połączenie radiowe. Bez podanego trybu: wybrany na liście bramek (Winlink albo radio-only).
     func connect(to station: Station, mode: ConnectMode? = nil) {
-        guard !sessionActive else { return }
+        guard !sessionActive, !quitting else { return }
         if chatActive {
             sessionStatus = L("Najpierw wyłącz czat – zajmuje radio i modem.")
             addLog("APP", sessionStatus)
@@ -84,7 +97,7 @@ extension AppModel {
             }
             await self?.runRadioSession(station, mode: mode)
             self?.sessionActive = false
-            if let self, let resume = resumeListen {
+            if let self, let resume = resumeListen, !self.quitting {
                 self.addLog("P2P", L("przywracam nasłuch P2P"))
                 self.startP2PListen(dialHz: resume)
             }
@@ -98,6 +111,7 @@ extension AppModel {
     }
 
     func connectTelnet() {
+        guard !quitting else { return }
         guard !sessionActive else { return }
         if telnetBlocked {
             sessionStatus = L("Najpierw wyłącz nasłuch P2P albo czat – połączenie przez internet zamknęłoby ich Pat.")
@@ -362,6 +376,9 @@ extension AppModel {
     /// CAT, którego Maclink nie używał, nic nie wysyłamy.
     func prepareForQuit() async {
         quitting = true
+        // Połączenia cykliczne nie mogą w trakcie zamykania zacząć kolejnej sesji.
+        autoConnectTask?.cancel()
+        autoConnectTask = nil
         sessionTask?.cancel()
         p2pTask?.cancel()
         chatTask?.cancel()
@@ -375,6 +392,7 @@ extension AppModel {
             _ = await waitUntil(timeout: 3) { !self.patRunning && !self.xaraRunning }
             pat?.forceKill()
             xara?.forceKill()
+            await awaitPendingUnkey()
             await unkeyRadio(reason: L("zamykanie aplikacji"))
         } else {
             pat?.interrupt()

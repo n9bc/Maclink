@@ -35,6 +35,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let model else { return .terminateNow }
+        // Zamykanie już trwa (drugie ⌘Q albo wyjście z Docku): nie zaczynamy go drugi raz.
+        if model.quitting { return .terminateCancel }
         // Wyjście wybrane przez użytkownika (⌘Q, menu, zamknięcie ostatniego okna) w trakcie
         // pracy radia wymaga potwierdzenia. Wylogowanie, restart i wyłączenie systemu nie czekają.
         if model.radioInUse, !AppDelegate.isSystemQuit() {

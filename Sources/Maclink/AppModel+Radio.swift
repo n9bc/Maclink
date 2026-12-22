@@ -189,7 +189,10 @@ extension AppModel {
                             self.modem.ptt = false
                         }
                         self.addLog("APP", L("modem zakończył pracę (kod %d)", status))
-                        Task { await self.unkeyRadio(reason: L("modem zakończył pracę")) }
+                        // Stary modem, gdy działa już następny, nie zwalnia jego PTT.
+                        if self.xara == nil {
+                            self.scheduleUnkey(reason: L("modem zakończył pracę"))
+                        }
                     }
                 }
             }
@@ -377,8 +380,8 @@ extension AppModel {
                             self.patOverRadio = false
                         }
                         self.addLog("PAT", L("pat zakończył pracę (kod %d)", status))
-                        if overRadio {
-                            Task { await self.unkeyRadio(reason: L("Pat zakończył pracę")) }
+                        if overRadio, self.pat == nil {
+                            self.scheduleUnkey(reason: L("Pat zakończył pracę"))
                         }
                     }
                 }
@@ -466,7 +469,7 @@ extension AppModel {
 
     /// Uruchamia sam modem, bez połączenia, żeby zobaczyć wodospad i poziomy.
     func startListening() async {
-        guard !sessionActive, !xaraRunning else { return }
+        guard !sessionActive, !xaraRunning, !quitting else { return }
         guard await prepareModemPorts() else { return }
         guard await ensureCATServer() else { return }
         if startXara(recordPath: nil, logPath: nil) {
@@ -617,7 +620,10 @@ extension AppModel {
                             self.modem.ptt = false
                         }
                         self.addLog("APP", L("modem zakończył pracę (kod %d)", status))
-                        Task { await self.unkeyRadio(reason: L("modem zakończył pracę")) }
+                        // Stary modem, gdy działa już następny, nie zwalnia jego PTT.
+                        if self.xara == nil {
+                            self.scheduleUnkey(reason: L("modem zakończył pracę"))
+                        }
                     }
                 }
             }
@@ -696,7 +702,10 @@ extension AppModel {
                             self.modem.ptt = false
                         }
                         self.addLog("APP", L("modem zakończył pracę (kod %d)", status))
-                        Task { await self.unkeyRadio(reason: L("modem zakończył pracę")) }
+                        // Stary modem, gdy działa już następny, nie zwalnia jego PTT.
+                        if self.xara == nil {
+                            self.scheduleUnkey(reason: L("modem zakończył pracę"))
+                        }
                     }
                 }
             }
@@ -759,7 +768,10 @@ extension AppModel {
                             self.modem.ptt = false
                         }
                         self.addLog("APP", L("modem zakończył pracę (kod %d)", status))
-                        Task { await self.unkeyRadio(reason: L("modem zakończył pracę")) }
+                        // Stary modem, gdy działa już następny, nie zwalnia jego PTT.
+                        if self.xara == nil {
+                            self.scheduleUnkey(reason: L("modem zakończył pracę"))
+                        }
                     }
                 }
             }
@@ -823,7 +835,10 @@ extension AppModel {
                             self.modem.ptt = false
                         }
                         self.addLog("APP", L("modem zakończył pracę (kod %d)", status))
-                        Task { await self.unkeyRadio(reason: L("modem zakończył pracę")) }
+                        // Stary modem, gdy działa już następny, nie zwalnia jego PTT.
+                        if self.xara == nil {
+                            self.scheduleUnkey(reason: L("modem zakończył pracę"))
+                        }
                     }
                 }
             }

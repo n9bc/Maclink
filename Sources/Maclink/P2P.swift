@@ -95,7 +95,7 @@ extension AppModel {
     /// w trybie nasłuchu. Trwa, dopóki go nie wyłączymy; kolejne połączenia przychodzące
     /// są obsługiwane jedno po drugim.
     func startP2PListen(dialHz: Int?) {
-        guard !sessionActive, !p2pListening, !chatActive else { return }
+        guard !sessionActive, !p2pListening, !chatActive, !quitting else { return }
         guard accountReady else {
             p2pStatus = L("Najpierw skonfiguruj konto Winlink")
             showAccountSetup = true
@@ -233,7 +233,9 @@ extension AppModel {
                             self.patOverRadio = false
                         }
                         self.addLog("PAT", L("pat zakończył pracę (kod %d)", status))
-                        Task { await self.unkeyRadio(reason: L("Pat zakończył pracę")) }
+                        if self.pat == nil {
+                            self.scheduleUnkey(reason: L("Pat zakończył pracę"))
+                        }
                     }
                 }
             }

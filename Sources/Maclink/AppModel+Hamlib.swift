@@ -14,10 +14,11 @@ extension AppModel {
     /// Dla profilu Hamlib uruchamia rigctld (o ile nie działa już z tymi ustawieniami)
     /// i czeka, aż zacznie przyjmować połączenia. Dla zewnętrznego serwera nic nie robi.
     func ensureCATServer() async -> Bool {
+        // W trakcie zamykania aplikacji kończąca się sesja nie może uruchomić rigctld od nowa
+        // ani (przy zewnętrznym serwerze CAT) zacząć nowej pracy z radiem.
+        guard !quitting else { return false }
         let profile = settings.profile
         guard profile.catSource == .hamlib else { return true }
-        // W trakcie zamykania aplikacji kończąca się sesja nie może uruchomić rigctld od nowa.
-        guard !quitting else { return false }
         guard profile.hamlib.isComplete else {
             rigWarning = L("Hamlib: wybierz model radia i port szeregowy w profilu.")
             addLog("CAT", rigWarning ?? "")
@@ -129,6 +130,21 @@ extension AppModel {
     /// (rigctld Maclink działa albo profil wskazuje zewnętrzny serwer). Wywoływane po
     /// zakończeniu modemu albo Pat używanego przez radio: zawieszony albo zabity modem
     /// mógł zostawić włączony nadajnik. Błędy trafiają do logu; nic nie blokuje wątku głównego.
+    /// Zwolnienie PTT po zakończeniu modemu albo Pat. Zadanie jest zapamiętane, żeby
+    /// zamykanie przepływu (shutDownXara, shutDownPat) zaczekało na nie przed zatrzymaniem rigctld.
+    func scheduleUnkey(reason: String) {
+        let previous = pendingUnkey
+        pendingUnkey = Task { [weak self] in
+            await previous?.value
+            await self?.unkeyRadio(reason: reason)
+        }
+    }
+
+    /// Czeka na zaplanowane zwolnienie PTT (o ile jest).
+    func awaitPendingUnkey() async {
+        await pendingUnkey?.value
+    }
+
     func unkeyRadio(reason: String) async {
         let profile = settings.profile
         guard profile.pttMethod == .cat else { return }
