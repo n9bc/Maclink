@@ -31,7 +31,16 @@ enum Loc {
     /// Separator dziesiętny bieżącego języka.
     static var decimalSeparator: String { isEnglish ? "." : "," }
 
-    static let english: [String: String] = [
+    /// Wszystkie tłumaczenia: tablica główna i tablice z plików Localization+*.swift.
+    static let english: [String: String] = {
+        var all = baseEnglish
+        for extra in [englishSafety, englishFailures, englishSetup, englishBuild] {
+            all.merge(extra) { current, _ in current }
+        }
+        return all
+    }()
+
+    static let baseEnglish: [String: String] = [
         "Wpisz treść wiadomości. Winlink nie przyjmuje wiadomości bez treści (także z samym załącznikiem), a Pat takiej nie wyśle.": "Enter the message text. Winlink does not accept messages without text (even with an attachment only), and Pat will not send one.",
         "Pusta treść: Pat nie wyśle tej wiadomości. Otwórz ją do edycji i dopisz treść.": "Empty text: Pat will not send this message. Open it for editing and add some text.",
         "Autor: %@": "Author: %@",
