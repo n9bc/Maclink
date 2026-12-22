@@ -220,7 +220,8 @@ if [ ! -x "$MERCURY_SRC/mercury" ] || [ ! -f "$MERCURY_STAMP" ]; then
     apply_modem_patches "$MERCURY_SRC" mercury-patches Mercury
     rm -f "$MERCURY_SRC/mercury" "$MERCURY_SRC"/.maclink-*
     echo "Buduję Mercury ($(git -C "$MERCURY_SRC" rev-parse --short HEAD) + łatki Maclinka)"
-    (cd "$MERCURY_SRC" && make -j"$(sysctl -n hw.ncpu)" CC=clang >/dev/null)
+    # WS_TLS=0: bez OpenSSL (wss:// w interfejsie WWW Mercury nie jest używany), aplikacja zostaje samowystarczalna.
+    (cd "$MERCURY_SRC" && make -j"$(sysctl -n hw.ncpu)" CC=clang WS_TLS=0 >/dev/null)
     touch "$MERCURY_STAMP"
 fi
 check_loopback_only "$MERCURY_SRC" mercury-patches Mercury
