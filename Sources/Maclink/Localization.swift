@@ -34,7 +34,7 @@ enum Loc {
     /// Wszystkie tłumaczenia: tablica główna i tablice z plików Localization+*.swift.
     static let english: [String: String] = {
         var all = baseEnglish
-        for extra in [englishSafety, englishFailures, englishSetup, englishBuild] {
+        for extra in [englishSafety, englishFailures, englishSetup, englishBuild, englishTCI] {
             all.merge(extra) { current, _ in current }
         }
         return all
