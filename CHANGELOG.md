@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **TCI for SDR programs.** A new CAT control option, TCI, connects to
+  ExpertSDR3, Thetis, deskHPSDR, Lyra and other SDR programs with a TCI server
+  (host and port in the profile; 50001 by default, 40001 for some programs).
+  Maclink runs a rigctld-compatible bridge on 127.0.0.1 for the modems, so
+  tuning, mode, PTT (`trx`), split and SWR go over TCI. Audio still uses a
+  sound device or a virtual audio device; Maclink never sends TCI `start` or
+  `stop`, and unkeys before it disconnects. / Nowe sterowanie CAT przez TCI
+  dla programów SDR (strojenie, tryb, PTT); dźwięk nadal przez urządzenie
+  dźwiękowe albo wirtualne.
 - **A failed mail exchange is no longer reported as a successful session.** Pat
   prints "Connected to …" before logging in, so a rejected password used to end
   as "Session finished: received 0, sent 0". Maclink now reads Pat's "Exchange

@@ -160,6 +160,13 @@ final class AppModel: ObservableObject {
     var hostLines = HostLineBuffer()
     var hamlibPort: Int?
     var hamlibSignature: [String]?
+    // TCI: klient programu SDR i wewnętrzny serwer zgodny z rigctld dla modemów
+    var tciClient: TCIClient?
+    var tciBridge: RigctlBridge?
+    /// Port, na którym słucha most rigctld↔TCI (127.0.0.1).
+    var tciBridgePort: Int?
+    /// Adres serwera TCI, z którym połączony jest `tciClient`.
+    var tciSignature: String?
 
     // Konto Winlink
     @Published var accountReady = false

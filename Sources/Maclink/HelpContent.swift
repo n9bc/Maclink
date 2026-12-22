@@ -56,6 +56,7 @@ enum HelpContent {
             .bullets([
                 "Zewnętrzny serwer CAT: Maclink łączy się z gotowym serwerem zgodnym z Hamlib rigctld, np. CAT Share w FT-710 Control. Radio może wtedy jednocześnie obsługiwać inny program.",
                 "Hamlib (wbudowany): Maclink sam steruje radiem przez port szeregowy. Wybierz model z listy (ponad 300 radiotelefonów), port, prędkość i sposób PTT. rigctld działa tylko w czasie połączenia, a port szeregowy nie może być wtedy zajęty przez inny program.",
+                "TCI: Maclink łączy się z programem SDR przez TCI (ExpertSDR3, Thetis, deskHPSDR, Lyra…; port 50001 albo 40001) i sam udostępnia modemom serwer zgodny z rigctld. Częstotliwość, tryb i PTT idą przez TCI, a dźwięk nadal przez urządzenie dźwiękowe albo wirtualne urządzenie audio. Wybierz PTT „przez serwer CAT”.",
             ]),
             .heading("Rodzaj łączności"),
             .bullets([
@@ -245,6 +246,7 @@ enum HelpContent {
             .bullets([
                 "External CAT server: Maclink connects to an existing Hamlib rigctld compatible server, e.g. CAT Share in FT-710 Control. Another program can use the radio at the same time.",
                 "Hamlib (built-in): Maclink controls the radio itself through the serial port. Choose the model from the list (over 300 radios), the port, speed and PTT method. rigctld runs only during a connection, and the serial port must not be used by another program at that time.",
+                "TCI: Maclink connects to an SDR program over TCI (ExpertSDR3, Thetis, deskHPSDR, Lyra…; port 50001 or 40001) and offers the modems its own rigctld compatible server. Frequency, mode and PTT go over TCI; audio still goes through a sound device or a virtual audio device. Choose PTT “via CAT server”.",
             ]),
             .heading("Type of link"),
             .bullets([
