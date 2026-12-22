@@ -1,0 +1,60 @@
+From c5f6201a4eed3f5ddee7322f33faca1c6b925682 Mon Sep 17 00:00:00 2001
+From: MacLink <maclink@localhost>
+Date: Tue, 22 Dec 2026 02:19:33 +0000
+Subject: [PATCH] MacLink: listen on localhost only
+
+The modem's TCP host ports and UI WebSocket server were bound to all network
+interfaces, so anyone on the local network could drive the modem and key
+the transmitter. MacLink's clients all connect via localhost.
+---
+ data_interfaces/tcp_interfaces.c            | 4 ++--
+ gui_interface/websocket/mercury_websocket.c | 4 ++--
+ 2 files changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/data_interfaces/tcp_interfaces.c b/data_interfaces/tcp_interfaces.c
+index adb0ca9..36e4b3c 100644
+--- a/data_interfaces/tcp_interfaces.c
++++ b/data_interfaces/tcp_interfaces.c
+@@ -277,7 +277,7 @@ static int open_listener_socket(int port, int port_type, const char *tag)
+ 
+     memset(&local_addr, 0, sizeof(local_addr));
+     local_addr.sin_family = AF_INET;
+-    local_addr.sin_addr.s_addr = INADDR_ANY;
++    local_addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK); /* MacLink: localhost only */
+     local_addr.sin_port = htons(port);
+ 
+     if (bind(fd, (struct sockaddr *)&local_addr, sizeof(local_addr)) < 0)
+@@ -2005,7 +2005,7 @@ void *tcp_server_thread(void *port_ptr)
+ 
+     memset(&local_addr, 0, sizeof(local_addr));
+     local_addr.sin_family = AF_INET;
+-    local_addr.sin_addr.s_addr = INADDR_ANY;
++    local_addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK); /* MacLink: localhost only */
+     local_addr.sin_port = htons(tcp_port);
+ 
+     if (bind(tcp_socket, (struct sockaddr *)&local_addr, sizeof(local_addr)) < 0)
+diff --git a/gui_interface/websocket/mercury_websocket.c b/gui_interface/websocket/mercury_websocket.c
+index ca3b594..ae6df34 100644
+--- a/gui_interface/websocket/mercury_websocket.c
++++ b/gui_interface/websocket/mercury_websocket.c
+@@ -118,7 +118,7 @@ int ui_transport_init(uint16_t port, bool tls_enabled,
+     char listen_url[128];
+ 
+     snprintf(listen_url, sizeof(listen_url),
+-             "%s://0.0.0.0:%u", tls_enabled ? "wss" : "ws", (unsigned) port);
++             "%s://127.0.0.1:%u", tls_enabled ? "wss" : "ws", (unsigned) port);
+ 
+     /* Registered before the thread starts so a client that connects
+      * immediately cannot race ahead of the callback pointers. */
+@@ -128,7 +128,7 @@ int ui_transport_init(uint16_t port, bool tls_enabled,
+ 
+     memset(&opts, 0, sizeof(opts));
+     opts.port = port;
+-    opts.bind_addr = NULL;                      /* 0.0.0.0, as before */
++    opts.bind_addr = "127.0.0.1";               /* MacLink: localhost only */
+     opts.ws_path = "/websocket";
+     opts.max_message_size = UI_MAX_MESSAGE_SIZE;
+     opts.tls_enabled = tls_enabled;
+-- 
+2.43.0
+
