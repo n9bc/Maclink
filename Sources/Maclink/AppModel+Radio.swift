@@ -276,8 +276,7 @@ extension AppModel {
     }
 
     func addProfile(kind: RadioKind) {
-        var profile = kind == .hf ? RadioProfile.ft710 : RadioProfile.ic706
-        profile.hamlib = HamlibConfig()
+        var profile = kind == .hf ? RadioProfile.newHF : RadioProfile.newFM
         profile.name = kind == .hf ? L("Nowe radio HF") : L("Nowe radio FM")
         settings.profiles.append(profile)
         selectProfile(profile.id)

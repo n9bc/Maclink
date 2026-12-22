@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **Neutral first-run radio profiles.** A fresh install now starts with
+  "Radio HF" and "Radio FM" using built-in Hamlib with no radio model, serial
+  port or audio device chosen, instead of FT-710 / IC-706MKIIG presets; *New*
+  profiles start the same way. Existing saved profiles are unchanged. /
+  Nowa instalacja zaczyna od neutralnych profili „Radio HF” i „Radio FM”
+  (wbudowany Hamlib, bez wybranego modelu, portu i audio).
+- **Generic CAT error messages.** "No connection" and session-abort messages no
+  longer mention CAT Share / FT-710 Control; they suggest checking the CAT
+  program or, with built-in Hamlib, the USB cable, model and serial port. /
+  Komunikaty o braku połączenia z CAT bez odwołań do CAT Share i FT-710.
+- **Log "Follow" switch.** The log keeps jumping to the newest line only while
+  *Follow* is on, so older entries can be read during a session. / Przełącznik
+  „Przewijaj do końca” w logu.
+- **Empty gateway list hint.** An empty RMS list shows which button fetches the
+  list instead of a blank table. / Pusta lista bramek podpowiada, jak ją pobrać.
 - **FM tone squelch (TSQL) is set again.** For a channel with a CTCSS tone and
   TSQL, Maclink sent `c <tone>`, which in Hamlib only *reads* the tone (and
   rigctld took the number as further commands). It now sends

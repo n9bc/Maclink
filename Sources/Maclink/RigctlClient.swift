@@ -1,7 +1,7 @@
 import Foundation
 import Darwin
 
-/// Stan radia odczytany przez rigctld (CAT Share).
+/// Stan radia odczytany przez serwer CAT (rigctld).
 struct RigState: Equatable {
     var frequencyHz: Int
     var mode: String
@@ -18,7 +18,7 @@ enum RigError: Error, LocalizedError {
     var errorDescription: String? {
         switch self {
         case .resolve(let m): return L("nie można ustalić adresu: %@", m)
-        case .connect(let m): return L("brak połączenia z CAT Share (%@). Czy FT-710 Control działa i CAT Share jest włączony?", m)
+        case .connect(let m): return L("brak połączenia z serwerem CAT (%@). Sprawdź, czy program CAT działa, a przy wbudowanym Hamlib: kabel USB radia, model radia i port szeregowy.", m)
         case .io(let m): return L("błąd transmisji: %@", m)
         case .rig(let m): return L("radio odrzuciło polecenie: %@", m)
         }

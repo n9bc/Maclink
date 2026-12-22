@@ -216,6 +216,18 @@ struct StationsView: View {
                     }
                 }
                 .frame(minWidth: 520)
+                .overlay {
+                    // Pusta lista (np. pierwsze uruchomienie): podpowiedź zamiast pustej tabeli.
+                    if model.stations.isEmpty, !model.loadingStations {
+                        Text(model.stationSource == .pat
+                             ? L("Brak bramek – kliknij „Odśwież z winlink.org”, żeby pobrać listę.")
+                             : L("Brak bramek – kliknij „Zamów listę przez radio”; lista przyjdzie przy kolejnym połączeniu."))
+                            .foregroundColor(.secondary)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: 360)
+                            .padding()
+                    }
+                }
                 .sheet(item: $fmTarget) { target in
                     FMChannelEditor(target: target).environmentObject(model)
                 }

@@ -90,6 +90,32 @@ struct RadioProfile: Codable, Equatable, Identifiable {
         return profile
     }
 
+    /// Neutralny profil HF dla nowej instalacji i przycisku „Nowy”: wbudowany Hamlib bez
+    /// wybranego modelu i portu, bez wybranych urządzeń audio, PTT przez CAT. Nazwa nie
+    /// zależy od języka (ustawienia powstają, zanim znany jest język interfejsu).
+    /// Uwaga: domyślne wartości pól wyżej zostają bez zmian, bo init(from:) uzupełnia nimi
+    /// brakujące klucze w zapisanych profilach.
+    static var newHF: RadioProfile {
+        var profile = RadioProfile()
+        profile.name = "Radio HF"
+        profile.kind = .hf
+        profile.catSource = .hamlib
+        profile.hamlib = HamlibConfig()
+        profile.captureDevice = ""
+        profile.playbackDevice = ""
+        profile.pttMethod = .cat
+        return profile
+    }
+
+    /// Neutralny profil FM (VARA FM), jak `newHF`.
+    static var newFM: RadioProfile {
+        var profile = newHF
+        profile.name = "Radio FM"
+        profile.kind = .fm
+        profile.band = "2m"
+        return profile
+    }
+
     /// Tryby radia do wyboru dla danego rodzaju łączności: (nazwa Hamlib, opis).
     static func rigModes(for kind: RadioKind) -> [(mode: String, label: String)] {
         switch kind {
@@ -228,7 +254,8 @@ struct Settings: Codable, Equatable {
     var winlinkAPIKey = ""
     /// Połączenia cykliczne z ulubionymi stacjami.
     var autoConnect = AutoConnectSettings()
-    var profiles: [RadioProfile] = [.ft710, .ic706]
+    /// Nowa instalacja: neutralne profile HF i FM (bez założeń co do modelu radia).
+    var profiles: [RadioProfile] = [.newHF, .newFM]
     var activeProfileID: UUID?
 
     static let defaultsKey = "Maclink.settings.v1"
