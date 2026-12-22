@@ -42,6 +42,15 @@
   „Przewijaj do końca” w logu.
 - **Empty gateway list hint.** An empty RMS list shows which button fetches the
   list instead of a blank table. / Pusta lista bramek podpowiada, jak ją pobrać.
+- **Mercury and ARDOP listen on this computer only.** The bundled Mercury
+  (command, data and broadcast ports, UI WebSocket) and ardopcf (host ports,
+  GUI UDP port, web GUI) listened on all network interfaces, so anyone on the
+  local network could drive the modem and key the transmitter. Maclink now
+  patches both to bind to 127.0.0.1 (`mercury-patches/`, `ardop-patches/`), and
+  the ardopcf web GUI accepts WebSocket connections only from pages on
+  127.0.0.1/localhost, so a web page in a browser cannot use its TX controls.
+  The Modem tab works as before. / Modemy Mercury i ARDOP nasłuchują tylko na
+  tym komputerze (127.0.0.1), a nie w całej sieci lokalnej.
 - **FM tone squelch (TSQL) is set again.** For a channel with a CTCSS tone and
   TSQL, Maclink sent `c <tone>`, which in Hamlib only *reads* the tone (and
   rigctld took the number as further commands). It now sends

@@ -178,19 +178,52 @@ if otool -L "$APP/Contents/MacOS/voacapl" | awk 'NR>1 {print $1}' | grep -qE '^/
 fi
 rmdir "$APP/Contents/Frameworks" 2>/dev/null || true
 
+# Łatki Maclinka dla modemu (katalog *-patches/) nakładane na czysty stan źródeł; gdy któraś
+# się nie nakłada, budowanie przerywa się (set -e).
+apply_modem_patches() {   # $1 = katalog źródeł, $2 = katalog łatek, $3 = nazwa modemu
+    local patch
+    for patch in "$(pwd)/$2/"*.patch; do
+        [ -e "$patch" ] || continue
+        echo "Łatka $3: $(basename "$patch")"
+        git -C "$1" apply "$patch"
+    done
+}
+# Prosta kontrola po łatkach „tylko localhost”: w plikach, które zmieniają, nie może zostać
+# nasłuch na wszystkich interfejsach (INADDR_ANY, getaddrinfo(NULL…)).
+check_loopback_only() {   # $1 = katalog źródeł, $2 = katalog łatek, $3 = nazwa modemu
+    local patch file
+    for patch in "$(pwd)/$2/"*.patch; do
+        [ -e "$patch" ] || continue
+        for file in $(git -C "$1" apply --numstat "$patch" | cut -f3); do
+            if grep -nE 'INADDR_ANY|getaddrinfo\(NULL' "$1/$file" >&2; then
+                echo "BŁĄD: $3 – w $file nadal jest nasłuch na wszystkich interfejsach (łatka $(basename "$patch"))." >&2
+                exit 1
+            fi
+        done
+    done
+}
+
 # --- Mercury (modem HF Rhizomatica, interfejs w stylu VARA) ---
 # Mercury ma w repozytorium własną, statyczną bibliotekę Hamlib dla macOS, więc nie potrzebuje
 # niczego z Homebrew. Budujemy sam program „mercury” (bez okna Fyne).
-if [ ! -x "$MERCURY_SRC/mercury" ]; then
+# Łatki z mercury-patches/: porty TCP (polecenia, dane, rozgłoszenia) i serwer WebSocket
+# interfejsu tylko na 127.0.0.1, żeby nikt z sieci lokalnej nie mógł kluczować nadajnika.
+# Znacznik z sumą łatek wymusza przebudowę, gdy w ~/src jest program bez (aktualnych) łatek.
+MERCURY_STAMP="$MERCURY_SRC/.maclink-$(cat mercury-patches/*.patch | shasum | cut -c1-12)"
+if [ ! -x "$MERCURY_SRC/mercury" ] || [ ! -f "$MERCURY_STAMP" ]; then
     if [ ! -d "$MERCURY_SRC/.git" ]; then
         mkdir -p "$(dirname "$MERCURY_SRC")"
         git clone https://github.com/Rhizomatica/mercury "$MERCURY_SRC"
     fi
     git -C "$MERCURY_SRC" fetch -q --tags origin || true
-    git -C "$MERCURY_SRC" checkout -q "$MERCURY_COMMIT"
-    echo "Buduję Mercury"
+    git -C "$MERCURY_SRC" checkout -q -f "$MERCURY_COMMIT"
+    apply_modem_patches "$MERCURY_SRC" mercury-patches Mercury
+    rm -f "$MERCURY_SRC/mercury" "$MERCURY_SRC"/.maclink-*
+    echo "Buduję Mercury ($(git -C "$MERCURY_SRC" rev-parse --short HEAD) + łatki Maclinka)"
     (cd "$MERCURY_SRC" && make -j"$(sysctl -n hw.ncpu)" CC=clang >/dev/null)
+    touch "$MERCURY_STAMP"
 fi
+check_loopback_only "$MERCURY_SRC" mercury-patches Mercury
 cp "$MERCURY_SRC/mercury" "$APP/Contents/MacOS/mercury"
 cp "$MERCURY_SRC/LICENSE" "$APP/Contents/Resources/Mercury-LICENSE.txt"
 [ -f "$MERCURY_SRC/LICENSE-freedv" ] && cp "$MERCURY_SRC/LICENSE-freedv" "$APP/Contents/Resources/Mercury-LICENSE-freedv.txt"
@@ -276,8 +309,10 @@ fi
 
 # --- ARDOP (ardopcf) ---
 # ardopcf ma dźwięk tylko dla Linuksa (ALSA) i Windows. Maclink dokłada plik ardop-macos/MacSound.c
-# (ALSASound.c przeniesiony na miniaudio → CoreAudio); reszta kodu ardopcf bez zmian.
-ARDOP_STAMP="$ARDOP_SRC/.maclink-$(cat ardop-macos/MacSound.c ardop-macos/mac_audio.c ardop-macos/mac_audio.h | shasum | cut -c1-12)"
+# (ALSASound.c przeniesiony na miniaudio → CoreAudio). Łatki z ardop-patches/: porty hosta,
+# port UDP i interfejs WWW tylko na 127.0.0.1, a WebSocket interfejsu WWW przyjmuje tylko
+# strony z 127.0.0.1/localhost (Origin). Do tego jedna zmiana sed w zf_log.c (niżej).
+ARDOP_STAMP="$ARDOP_SRC/.maclink-$(cat ardop-macos/MacSound.c ardop-macos/mac_audio.c ardop-macos/mac_audio.h ardop-patches/*.patch | shasum | cut -c1-12)"
 if [ ! -x "$ARDOP_SRC/ardopcf" ] || [ ! -f "$ARDOP_STAMP" ]; then
     if [ ! -d "$ARDOP_SRC/.git" ]; then
         mkdir -p "$(dirname "$ARDOP_SRC")"
@@ -285,6 +320,7 @@ if [ ! -x "$ARDOP_SRC/ardopcf" ] || [ ! -f "$ARDOP_STAMP" ]; then
     fi
     git -C "$ARDOP_SRC" fetch -q --tags origin || true
     git -C "$ARDOP_SRC" checkout -q -f "$ARDOP_COMMIT"
+    apply_modem_patches "$ARDOP_SRC" ardop-patches ARDOP
     if [ ! -f "$MINIAUDIO_SRC/miniaudio.h" ]; then
         rm -rf "$MINIAUDIO_SRC"
         git clone -q --depth 1 --branch "$MINIAUDIO_TAG" https://github.com/mackron/miniaudio "$MINIAUDIO_SRC"
@@ -307,6 +343,7 @@ if [ ! -x "$ARDOP_SRC/ardopcf" ] || [ ! -f "$ARDOP_STAMP" ]; then
         LDFLAGS="" LDLIBS="-lm -lpthread -framework CoreFoundation -framework CoreAudio -framework AudioToolbox" >/dev/null
     touch "$ARDOP_STAMP"
 fi
+check_loopback_only "$ARDOP_SRC" ardop-patches ARDOP
 cp "$ARDOP_SRC/ardopcf" "$APP/Contents/MacOS/ardopcf"
 cp "$ARDOP_SRC/LICENSE" "$APP/Contents/Resources/ARDOP-LICENSE.txt"
 cp "$MINIAUDIO_SRC/LICENSE" "$APP/Contents/Resources/miniaudio-LICENSE.txt" 2>/dev/null || true
