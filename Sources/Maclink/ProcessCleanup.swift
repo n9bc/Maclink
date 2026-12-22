@@ -15,8 +15,10 @@ struct RunningProcess: Equatable {
 enum ProcessCleanup {
     static let helperNames: Set<String> = ["xara", "pat", "rigctld", "mercury", "ionhf", "data2g-host", "ardopcf"]
 
-    /// Porty, na których modem nasłuchuje: polecenia, dane i KISS.
-    static let modemPorts: [UInt16] = [8300, 8301, 8100, 8515, 8516]
+    /// Porty, na których modem nasłuchuje: polecenia, dane i KISS, porty ARDOP (host, dane,
+    /// GUI) oraz porty przekaźnika Pat ↔ modem (zajęte np. przez drugi Maclink).
+    static let modemPorts: [UInt16] = [8300, 8301, 8100, 8515, 8516, UInt16(ArdopCommand.guiPort),
+                                       ModemPorts.patCommand, ModemPorts.patCommand + 1]
 
     /// Odczyt `ps -axo pid=,ppid=,comm=`.
     static func parsePS(_ text: String) -> [RunningProcess] {

@@ -144,7 +144,9 @@ extension AppModel {
             connect(favorite: favorite)
             guard sessionActive else { continue }   // np. brak profilu dla stacji
             _ = await waitUntil(timeout: 3600, { !self.sessionActive })
-            if sessionConnected {
+            // Połączenie bez udanej wymiany poczty (np. złe hasło) liczy się jak nieudane:
+            // próbujemy następnej stacji.
+            if sessionConnected, sessionExchangeError == nil {
                 autoConnectLast = stamp + " · " + sessionStatus
                 return
             }

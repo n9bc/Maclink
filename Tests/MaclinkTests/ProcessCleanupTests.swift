@@ -28,6 +28,6 @@ final class ProcessCleanupTests: XCTestCase {
     }
 
     func testModemPorts() {
-        XCTAssertEqual(ProcessCleanup.modemPorts, [8300, 8301, 8100, 8515, 8516])
+        XCTAssertEqual(ProcessCleanup.modemPorts, [8300, 8301, 8100, 8515, 8516, 8514, 8310, 8311])
     }
 }

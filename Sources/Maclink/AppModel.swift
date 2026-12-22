@@ -170,6 +170,13 @@ final class AppModel: ObservableObject {
     // Sesja
     @Published var sessionActive = false
     @Published var sessionStatus = ""
+    /// Konkretny powód przerwania sesji (np. zajęte porty, brak urządzenia audio); podsumowanie
+    /// sesji pokazuje go zamiast ogólnego „nie udało się połączyć”.
+    @Published var sessionFailure: String?
+    /// Błąd wymiany poczty zgłoszony przez Pat („Exchange failed: …”) po nawiązaniu połączenia.
+    @Published var sessionExchangeError: String?
+    /// Sesja radiowa zatrzymana przez 30-minutowy limit czasu.
+    var sessionTimedOut = false
 
     // Log: widok odświeża się przez `logVersion`, najwyżej 10 razy na sekundę.
     var log: [LogLine] = []
