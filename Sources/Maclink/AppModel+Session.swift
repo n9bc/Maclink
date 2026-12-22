@@ -255,7 +255,7 @@ extension AppModel {
         } else if rigBefore == nil {
             sessionFailure = rigWarning.map { L("radio nie przyjęło ustawień przez CAT") + " – " + $0 }
                 ?? L("radio nie przyjęło ustawień przez CAT")
-            addLog("APP", L("PRZERWANO: nie udało się ustawić radia przez CAT Share"))
+            addLog("APP", L("PRZERWANO: nie udało się ustawić radia przez CAT"))
         } else if rigBefore?.split == true {
             sessionFailure = L("SPLIT jest włączony – wyłącz go przed połączeniem.")
             addLog("APP", L("PRZERWANO: SPLIT jest włączony"))
@@ -267,7 +267,7 @@ extension AppModel {
                 await pause(3)
                 if !xaraRunning {
                     sessionFailure = L("modem zakończył pracę zaraz po starcie")
-                    addLog("APP", L("PRZERWANO: modem zakończył pracę zaraz po starcie (sprawdź ścieżkę programu, CAT Share i urządzenia audio)"))
+                    addLog("APP", L("PRZERWANO: modem zakończył pracę zaraz po starcie (sprawdź ścieżkę programu, serwer CAT i urządzenia audio)"))
                 } else if !Task.isCancelled {
                     sessionStatus = L("Wywołuję %@…", station.callsign)
                     if !startRelays() {

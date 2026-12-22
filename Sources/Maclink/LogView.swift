@@ -6,6 +6,8 @@ import UniformTypeIdentifiers
 
 struct LogView: View {
     @EnvironmentObject var model: AppModel
+    /// Przewijanie do najnowszych wpisów; wyłączone pozwala spokojnie czytać starsze.
+    @AppStorage("Maclink.logFollow") private var follow = true
 
     var body: some View {
         VStack(spacing: 0) {
@@ -13,6 +15,9 @@ struct LogView: View {
                 Text("Log")
                     .font(.headline)
                 Spacer()
+                Toggle(L("Przewijaj do końca"), isOn: $follow)
+                    .toggleStyle(.checkbox)
+                    .help(L("Pokazuj najnowsze wpisy logu. Wyłącz, żeby czytać starsze."))
                 Button(L("Zapisz do pliku…")) { saveLog() }
                 Button(L("Wyczyść")) { model.clearLog() }
             }
@@ -30,7 +35,14 @@ struct LogView: View {
                         .id("koniec")
                 }
                 .onChange(of: model.logVersion) { _ in
-                    proxy.scrollTo("koniec", anchor: .bottom)
+                    if follow {
+                        proxy.scrollTo("koniec", anchor: .bottom)
+                    }
+                }
+                .onChange(of: follow) { on in
+                    if on {
+                        proxy.scrollTo("koniec", anchor: .bottom)
+                    }
                 }
             }
             .background(Color(nsColor: .textBackgroundColor))
